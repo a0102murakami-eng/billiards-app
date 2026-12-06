@@ -13,6 +13,7 @@
     if (drag && e.cancelable) e.preventDefault();
   }, { passive: false });
   let storageHealthy = true;
+  let storedRaw = null, deletedIds = [], deletionOwner = null;
   function message(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
   function ballLabel(n) { return n === 0 ? "白球" : `${n}番`; }
   function makeBall(n) {
@@ -39,16 +40,28 @@
       const raw = localStorage.getItem(KEY);
       if (raw === null) return;
       const data = JSON.parse(raw);
-      if (!Array.isArray(data) || data.length > 1000 || !data.every(validateRecord) || new Set(data.map(r=>r.id)).size !== data.length) throw new Error("invalid");
-      records = data;
+      const saved = Array.isArray(data) ? {records:data,deletedIds:[],deletionOwner:null} : data;
+      if (!Array.isArray(saved.records) || saved.records.length > 1000 || !saved.records.every(validateRecord) || new Set(saved.records.map(r=>r.id)).size !== saved.records.length) throw new Error("invalid");
+      if(saved.deletionOwner!==null && !/^[a-f0-9]{64}$/.test(saved.deletionOwner))throw new Error("invalid-owner");
+      deletedIds=Data.cleanDeletedIds(saved.deletedIds);
+      deletionOwner=saved.deletionOwner;
+      const deleted=new Set(deletedIds);
+      records=saved.records.filter(r=>!deleted.has(r.id));
+      storedRaw=raw;
     } catch (_) {
       storageHealthy = false;
       message("保存データを読み込めませんでした。配置の編集は可能です。保存データの上書きを防ぐため、この画面での保存は停止しています。", true);
     }
   }
-  function persist(next) {
+  function persist(next, nextDeleted = deletedIds, owner = deletionOwner) {
     if (!storageHealthy) { message("保存先を読み込めないため保存できません。ブラウザの保存設定・既存データを確認してください。", true); return false; }
-    try { localStorage.setItem(KEY, JSON.stringify(next)); records = next; renderRecords(); queueSync(); return true; }
+    try {
+      if(localStorage.getItem(KEY)!==storedRaw){storageChanged();return false;}
+      const raw=JSON.stringify(nextDeleted.length?{records:next,deletedIds:nextDeleted,deletionOwner:owner}:next);
+      if(raw!==storedRaw)localStorage.setItem(KEY,raw);
+      storedRaw=raw;records=next;deletedIds=nextDeleted;deletionOwner=owner;
+      renderRecords();queueSync();return true;
+    }
     catch (_) { message("保存できませんでした。保存容量やブラウザの設定を確認してください。現在の配置は画面に残っています。", true); return false; }
   }
   function renderPalette() {
@@ -129,11 +142,23 @@
       const memo=document.createElement("p");memo.textContent=record.memo;
       const actions=document.createElement("div");actions.className="saved-actions";
       const load=document.createElement("button");load.textContent="読み込む";load.addEventListener("click",()=>{if(!mayReplace())return;balls=record.balls.map(b=>({...b}));$("title").value=record.title;$("memo").value=record.memo;active=null;selected=null;dirty=false;render();message(`「${record.title}」を読み込みました。`);});
-      actions.append(load);item.append(title,meta,memo,actions);$("saved-list").append(item);
+      const remove=document.createElement("button");remove.type="button";remove.className="danger";remove.textContent="記録を削除";
+      remove.setAttribute("aria-label",`「${record.title}」の記録を削除`);
+      remove.addEventListener("click",async()=>{
+        if(!await confirmAction(`「${record.title}」を削除しますか？ 同期後は他の端末でも一覧から消え、バックアップから取り込んでも復元されません。`))return;
+        if(!records.some(r=>r.id===record.id))return;
+        const nextDeleted=Data.cleanDeletedIds([...deletedIds,record.id]);
+        if(persist(records.filter(r=>r.id!==record.id),nextDeleted,deletionOwner??cloudOwner)){
+          $("saved-records-heading").focus();
+          message(`「${record.title}」を削除しました。`);
+        }
+      });
+      actions.append(load,remove);item.append(title,meta,memo,actions);$("saved-list").append(item);
     }
   }
   window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
-  window.addEventListener("storage", e=>{if(e.key===KEY){storageHealthy=false;message("別のタブで保存データが変更されました。保存を続ける前に、このページを再読み込みしてください。未保存の内容は先に控えてください。",true);}});
+  function storageChanged(){storageHealthy=false;message("別のタブで保存データが変更されました。保存を続ける前に、このページを再読み込みしてください。未保存の内容は先に控えてください。",true);}
+  window.addEventListener("storage", e=>{if(e.key===KEY || e.key===null)storageChanged();});
 
   let cloudOwner = null, syncing = false, syncEnabled = false, syncTimer = null, authEpoch = 0, retryCount = 0, reconnectTimer = null;
   const cloudMessage = (text, state = "local") => { $("cloud-status").textContent = text; $("cloud-status").dataset.state = state; };
@@ -169,18 +194,20 @@
       const imported = Data.decode(await file.text());
       if (!await confirmAction(`${imported.length}件を取り込みます。今ある記録は消しません。内容が違う記録は両方残します。`)) return;
       if (!storageHealthy) return;
-      const currentMerged = Data.merge(records, imported);
-      if (persist(currentMerged)) { cloudMessage("バックアップを取り込みました。元の記録も残っています。"); queueSync(); }
+      const currentMerged = Data.merge(records, imported, deletedIds);
+      if (persist(currentMerged)) cloudMessage("バックアップを取り込みました。削除済みの記録は戻りません。");
     } catch { cloudMessage("取り込めません。ファイルの形式・容量・件数を確認してください。元の記録は変更していません。"); }
   }
   $("import-json").addEventListener("change", async e => { await importFile(e.target.files[0]); e.target.value = ""; });
   async function api(path, options = {}) {
+    const epoch=authEpoch;
     const headers = { ...options.headers };
     if (options.method) { headers["Content-Type"] = "application/json"; headers["X-Notebook-Request"] = "1"; }
     let last;
     for (let attempt=0; attempt<3; attempt++) {
       try {
         const token=await globalThis.NotebookAuth?.getToken();
+        if(epoch!==authEpoch)throw new Error("login-changed");
         if(!token){const error=new Error("login-required");error.status=401;throw error;}
         headers.Authorization="Bearer "+token;
         const response = await fetch(path, { ...options, headers, credentials:"same-origin", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(10000) });
@@ -188,7 +215,7 @@
         return await response.json();
       } catch (error) {
         last=error;
-        if (error.status && error.status<500 || attempt===2) break;
+        if (epoch!==authEpoch || error.status && error.status<500 || attempt===2) break;
         await new Promise(done=>setTimeout(done,500*(attempt+1)));
       }
     }
@@ -199,6 +226,7 @@
     const user = await api("/api/session");
     if(epoch!==authEpoch)throw new Error("login-changed");
     if (!user.authenticated || typeof user.owner !== "string" || !/^[a-f0-9]{64}$/.test(user.owner)) throw new Error("identity");
+    if(deletionOwner && deletionOwner!==user.owner)throw new Error("deletion-owner-changed");
     if (cloudOwner && cloudOwner !== user.owner) { syncEnabled=false; throw new Error("identity-changed"); }
     cloudOwner=user.owner; $("sync-cloud").disabled=syncing;
     return user;
@@ -230,12 +258,13 @@
       await session();
       const remote=await api("/api/data");
       if(epoch!==authEpoch)throw new Error("login-changed");
-      const combined=Data.merge(Data.cleanRecords(remote.records),Data.merge(records,extra));
+      const nextDeleted=Data.cleanDeletedIds([...deletedIds,...Data.cleanDeletedIds(remote.deletedIds===undefined?[]:remote.deletedIds)]);
+      const combined=Data.merge(remote.records,Data.merge(records,extra,nextDeleted),nextDeleted);
       // Make the recovered/merged records durable locally before any network write.
-      if (!persist(combined)) throw new Error("local-save-failed");
+      if (!persist(combined,nextDeleted,cloudOwner)) throw new Error("local-save-failed");
       sentRecords=combined;
       const requestId=crypto.randomUUID();
-      const body=JSON.stringify({baseVersion:remote.version,requestId,records:combined});
+      const body=JSON.stringify({baseVersion:remote.version,requestId,records:combined,deletedIds:nextDeleted});
       if (new TextEncoder().encode(body).length>Data.CLOUD_MAX_BYTES) throw new Error("too-large");
       await api("/api/data",{method:"PUT",body});
       if(epoch!==authEpoch)throw new Error("login-changed");
@@ -244,7 +273,9 @@
       try { await backups(); } catch { /* 保存成功と履歴一覧の取得失敗を区別する。 */ }
     } catch (error) {
       if(epoch!==authEpoch)return;
-      if(error.status===401 || error.status===403){syncEnabled=false;cloudOwner=null;$("login-google").hidden=false;cloudMessage("ログインし直してください。この端末の記録は残っています。", "error");}
+      if(error.message==="deletion-owner-changed"){syncEnabled=false;cloudOwner=null;cloudMessage("このブラウザでは、記録を同期した元のGoogleアカウントでログインしてください。", "error");}
+      else if(error.message==="local-save-failed")cloudMessage("端末に保存できなかったため、同期を停止しました。", "error");
+      else if(error.status===401 || error.status===403){syncEnabled=false;cloudOwner=null;$("login-google").hidden=false;cloudMessage("ログインし直してください。この端末の記録は残っています。", "error");}
       else if(error.status===409) { retry=true; cloudMessage("別の端末でも保存されました。両方の記録を自動でまとめています…", "saving"); }
       else if(error.status===413 || error.message==="too-large") cloudMessage("共有できる容量（1MB）に達しました。端末内の記録は残っています。設定からバックアップを保存して管理者へご連絡ください。", "error");
       else if(error.status===507) cloudMessage("バックアップの容量に達しました。端末内の記録は残っています。管理者へご連絡ください。", "error");
@@ -266,7 +297,7 @@
     const version=$("cloud-backup").value;
     if (!/^[1-9][0-9]*$/.test(version) || syncing || !storageHealthy) return;
     const epoch=authEpoch;
-    if(!await confirmAction("選んだ以前の記録を追加して戻します。現在の記録は消しません。"))return;
+    if(!await confirmAction("選んだ以前の記録を追加します。削除済みの記録は戻りません。"))return;
     if(epoch!==authEpoch || syncing)return;
     try { await session();const old=await api("/api/backups/"+version);if(epoch!==authEpoch)return;await syncCloud(Data.cleanRecords(old.records)); }
     catch { cloudMessage("バックアップを取得できません。ログイン・通信を確認してください。記録は消していません。"); }
@@ -284,7 +315,8 @@
       syncEnabled=true;await syncCloud();
     } catch (error) {
       if(epoch!==authEpoch)return;
-      if(error.status===401 || error.status===403)cloudMessage("未ログイン、または利用が許可されていません。この端末の記録は残っています。");
+      if(error.message==="deletion-owner-changed")cloudMessage("このブラウザでは、記録を同期した元のGoogleアカウントでログインしてください。", "error");
+      else if(error.status===401 || error.status===403)cloudMessage("未ログイン、または利用が許可されていません。この端末の記録は残っています。");
       else {
         syncEnabled=true;
         cloudMessage("通信できません。この端末に保存できます。通信が戻ると自動で共有します。", "offline");

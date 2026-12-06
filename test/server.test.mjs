@@ -40,6 +40,26 @@ test('simultaneous guarded writes allow exactly one revision',async()=>{
  await reset();const responses=await Promise.all([call('/api/data',put(0,[record])),call('/api/data',put(0,[{...record,id:'two'}]))]);
  assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);assert.equal((await(await call('/api/data')).json()).version,1);
 });
+test('deletion wins over stale writes and restore, and stays within the verified owner',async()=>{
+ await reset();assert.equal((await call('/api/data',put(0))).status,200);
+ const newer={...record,id:'newer'};
+ const removal=(version,records=[])=>{const options=put(version,records);options.body.deletedIds=[record.id];return options;};
+ const other=await token({sub:'another-user'}), otherEnv={ALLOWED_UID:'another-user'};
+ assert.equal((await call('/api/data',{...removal(1),auth:other})).status,401);
+ assert.equal((await call('/api/data',{...put(0),auth:other},otherEnv)).status,200);
+ const remove=removal(1);
+ const concurrent=await Promise.all([call('/api/data',remove),call('/api/data',put(1,[record,newer]))]);
+ assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,409]);
+ const afterRace=await (await call('/api/data')).json();
+ const finish=removal(afterRace.version,[newer]);assert.equal((await call('/api/data',finish)).status,200);
+ assert.equal((await (await call('/api/data',finish)).json()).replayed,true);
+ const current=await (await call('/api/data')).json();
+ assert.deepEqual(current.records,[newer]);assert.deepEqual(current.deletedIds,[record.id]);
+ assert.equal((await call('/api/data',put(current.version,[record,newer]))).status,409);
+ assert.equal((await call('/api/data',removal(current.version,[record,newer]))).status,409);
+ assert.deepEqual((await (await call('/api/backups/1')).json()).records,[]);
+ assert.deepEqual((await (await call('/api/backups/1',{auth:other},otherEnv)).json()).records,[record]);
+});
 test('CSRF, method, invalid input, and missing binding protections',async()=>{
  await reset();assert.equal((await call('/api/data',{...put(0),origin:'https://evil.test'})).status,403);
  assert.equal((await call('/api/data',{...put(0),headers:{'X-Notebook-Request':''}})).status,403);

@@ -12,6 +12,7 @@ async function readLimited(request){
   return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(all));
 }
 const latest=async(db,owner)=>await db.prepare('SELECT version, payload, created_at FROM snapshots WHERE owner=? ORDER BY version DESC LIMIT 1').bind(owner).first();
+const readSnapshot=row=>row?Data.readSnapshot(row.payload):{records:[],deletedIds:[]};
 export function createHandler(verify=identity){
  return {async fetch(request,env){
   try{
@@ -44,7 +45,7 @@ export function createHandler(verify=identity){
    }
    if(url.pathname==='/api/session' && request.method==='GET')return json({authenticated:true,owner:user.owner});
    if(url.pathname==='/api/data' && request.method==='GET'){
-    const row=await latest(db,user.owner);return json(row?{version:row.version,records:JSON.parse(row.payload)}:{version:0,records:[]});
+    const row=await latest(db,user.owner);return json({version:row?.version||0,...readSnapshot(row)});
    }
    if(url.pathname==='/api/backups' && request.method==='GET'){
     const {results}=await db.prepare('SELECT version, created_at FROM snapshots WHERE owner=? ORDER BY version DESC LIMIT 100').bind(user.owner).all();return json({backups:results});
@@ -52,20 +53,32 @@ export function createHandler(verify=identity){
    const match=url.pathname.match(/^\/api\/backups\/([1-9][0-9]{0,8})$/);
    if(match && request.method==='GET'){
     const row=await db.prepare('SELECT version,payload,created_at FROM snapshots WHERE owner=? AND version=?').bind(user.owner,Number(match[1])).first();
-    return row?json({version:row.version,records:JSON.parse(row.payload),created_at:row.created_at}):fail('not-found',404);
+    if(!row)return fail('not-found',404);
+    const deleted=new Set(readSnapshot(await latest(db,user.owner)).deletedIds);
+    return json({version:row.version,records:readSnapshot(row).records.filter(r=>!deleted.has(r.id)),created_at:row.created_at});
    }
    if(url.pathname==='/api/data' && request.method==='PUT'){
     let body;try{body=await readLimited(request);}catch(e){return fail('invalid-or-too-large',e.message==='too-large'?413:400);}
     if(!body || typeof body!=='object' || !Number.isSafeInteger(body.baseVersion)||body.baseVersion<0||!/^[-A-Za-z0-9_]{16,100}$/.test(body.requestId||''))return fail('invalid-request',400);
-    let records;try{records=Data.cleanRecords(body.records);}catch{return fail('invalid-records',400);}
-    const payload=JSON.stringify(records);const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(payload))),n=>n.toString(16).padStart(2,'0')).join('');
+    let records,deletedIds;
+    try{
+      records=Data.cleanRecords(body.records);
+      deletedIds=Data.cleanDeletedIds(body.deletedIds===undefined?[]:body.deletedIds);
+    }catch{return fail('invalid-records-or-deletions',400);}
+    const deleted=new Set(deletedIds);
+    if(records.some(r=>deleted.has(r.id)))return fail('deleted-record-included',409);
+    const payload=JSON.stringify(deletedIds.length?{records,deletedIds}:records);
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(payload))),n=>n.toString(16).padStart(2,'0')).join('');
     const prior=await db.prepare('SELECT version,digest FROM snapshots WHERE owner=? AND request_id=?').bind(user.owner,body.requestId).first();
     if(prior)return prior.digest===digest?json({version:prior.version,replayed:true}):fail('request-id-reused',409);
     const current=await latest(db,user.owner);
     if((current?.version||0)!==body.baseVersion)return fail('conflict',409);
-    // Cloud history is append-only: destructive replacement is not supported.
-    if(current){const previous=Data.cleanRecords(JSON.parse(current.payload));const ids=new Map(records.map(r=>[r.id,r]));if(previous.some(r=>!ids.has(r.id)||Data.fingerprint(ids.get(r.id))!==Data.fingerprint(r)))return fail('would-remove-data',409);}
-    if(current?.payload===payload || (!current && !records.length))return json({version:current?.version||0,unchanged:true});
+    // The same versioned write commits removals and their permanent deletion IDs.
+    const previous=readSnapshot(current);
+    if(previous.deletedIds.some(id=>!deleted.has(id)))return fail('would-forget-deletions',409);
+    const ids=new Map(records.map(r=>[r.id,r]));
+    if(previous.records.some(r=>!deleted.has(r.id) && (!ids.has(r.id)||Data.fingerprint(ids.get(r.id))!==Data.fingerprint(r))))return fail('would-remove-data',409);
+    if(current?.payload===payload || (!current && !records.length && !deletedIds.length))return json({version:current?.version||0,unchanged:true});
     // One guarded INSERT is the concurrency boundary. No read-then-unconditional-write.
     const result=await db.prepare(`INSERT INTO snapshots(owner,version,request_id,digest,payload)
       SELECT ?,?,?,?,? WHERE COALESCE((SELECT MAX(version) FROM snapshots WHERE owner=?),0)=?

@@ -12,6 +12,35 @@ function app(fetcher,initial=[record],{confirm=true}={}){
  return {w,d:w.document,records:()=>JSON.parse(w.localStorage.getItem(KEY)),retry:()=>{const entry=retries.entries().next().value;assert.ok(entry,'expected scheduled retry');retries.delete(entry[0]);entry[1]();},poll:()=>polls.forEach(fn=>fn()),close:()=>{observer.disconnect();w.close();}};
 }
 const ok=body=>new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json'}});
+test('cancel, offline delete, reload, old JSON and reconnection preserve the deletion',async()=>{
+ let online=false, sent, version=1, remote=[record], deletedIds=[];
+ const newer={...record,id:'newer',title:'別端末の新規記録'};
+ const fetcher=async(path,options={})=>{
+  if(!online)throw new Error('offline');
+  if(base(path))return base(path);
+  if(options.method==='PUT'){
+   sent=JSON.parse(options.body);remote=sent.records;deletedIds=sent.deletedIds;return ok({version:++version});
+  }
+  return ok({version,records:remote,deletedIds});
+ };
+ const a=app(fetcher,[record],{confirm:false});let restarted;
+ try{
+  a.d.querySelector('.saved-actions .danger').click();a.d.getElementById('confirm-cancel').click();await tick();
+  assert.deepEqual(a.records(),[record]);
+  a.d.querySelector('.saved-actions .danger').click();a.d.getElementById('confirm-accept').click();
+  await settle(()=>a.d.querySelectorAll('.saved-item').length===0);
+  const pending=JSON.parse(a.w.localStorage.getItem(KEY));assert.deepEqual(pending.deletedIds,[record.id]);
+  const input=a.d.getElementById('import-json');const backup=JSON.stringify([record]);
+  Object.defineProperty(input,'files',{value:[{size:Buffer.byteLength(backup),text:async()=>backup}]});
+  input.dispatchEvent(new a.w.Event('change'));await settle(()=>!a.d.getElementById('confirm-panel').hidden);
+  a.d.getElementById('confirm-accept').click();
+  await settle(()=>a.d.getElementById('cloud-status').textContent.includes('バックアップを取り込みました'));
+  assert.deepEqual(JSON.parse(a.w.localStorage.getItem(KEY)),pending);
+  remote=[record,newer];version=2;online=true;
+  restarted=app(fetcher,pending);await settle(()=>restarted.d.getElementById('cloud-status').dataset.state==='saved');
+  assert.deepEqual(sent.records,[newer]);assert.deepEqual(sent.deletedIds,[record.id]);assert.equal(sent.baseVersion,2);
+ }finally{a.close();restarted?.close();}
+});
 function base(path){if(path==='/api/session')return ok({authenticated:true,owner});if(path==='/api/backups')return ok({backups:[]});return null;}
 test('JSON import adds conflicts without destroying existing records; invalid import does not write',async()=>{
  const a=app(async()=>new Response(null,{status:401}));try{
@@ -80,7 +109,7 @@ test('independent devices and replacement browser share Worker/SQLite data; JSON
 test('login automatically saves and obtains records; foreground polling fetches other-device changes',async()=>{
  let remote=[record],version=1,writes=0;
  const a=app(async(path,options)=>{if(base(path))return base(path);if(options.method==='PUT'){writes++;remote=JSON.parse(options.body).records;return ok({version:++version});}return ok({version,records:remote});},[]);
- try{await settle(()=>a.d.getElementById('cloud-status').dataset.state==='saved');assert.equal(writes,1);assert.deepEqual(a.records(),[record]);remote=[...remote,{...record,id:'from-phone'}];a.poll();await settle(()=>a.records().length===2);assert.ok(a.d.getElementById('settings').contains(a.d.getElementById('export-json')));assert.equal(a.d.getElementById('settings').open,false);assert.equal(a.d.querySelectorAll('.saved-actions .danger').length,0);}finally{a.close();}
+ try{await settle(()=>a.d.getElementById('cloud-status').dataset.state==='saved');assert.equal(writes,1);assert.deepEqual(a.records(),[record]);remote=[...remote,{...record,id:'from-phone'}];a.poll();await settle(()=>a.records().length===2);assert.ok(a.d.getElementById('settings').contains(a.d.getElementById('export-json')));assert.equal(a.d.getElementById('settings').open,false);assert.equal(a.d.querySelectorAll('.saved-actions .danger').length,2);}finally{a.close();}
 });
 
 test('save during an in-flight cloud write stays local and is sent automatically afterwards',async()=>{

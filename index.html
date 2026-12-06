@@ -55,7 +55,7 @@
         <p class="help">ログイン後は自動で保存・共有します。編集した配置は「この配置を保存」で記録してください。</p>
       </section>
       <section class="card"><span class="eyebrow">PRACTICE NOTE</span><h2>配置を記録する</h2><form id="save-form"><label for="title">タイトル</label><input id="title" maxlength="100" placeholder="例：サイドポケットへの薄いカット"><label for="memo">練習メモ</label><textarea id="memo" rows="5" maxlength="5000" placeholder="狙い方、力加減、気づいたことなど"></textarea><button class="primary" type="submit">この配置を保存</button></form><button id="new-layout" class="text-button">新しい配置を作る</button><p class="help">保存するたびに新しい記録を追加します。</p></section>
-      <section class="card"><div class="section-heading"><h2>保存した配置</h2><span id="saved-count">0 件</span></div><p class="storage-note">読み込みたい記録を選んでください。保存するたびに新しい記録が増え、元の記録は残ります。</p><div id="saved-list"></div></section>
+      <section class="card"><div class="section-heading"><h2 id="saved-records-heading" tabindex="-1">保存した配置</h2><span id="saved-count">0 件</span></div><p class="storage-note">保存した配置は「読み込む」で開けます。不要な配置は「記録を削除」で一覧から削除できます。</p><div id="saved-list"></div></section>
       <details class="card settings" id="settings">
         <summary>設定・バックアップ</summary>
         <p class="help">普段は操作不要です。機種変更前には記録のコピーを保存すると安心です。</p>
@@ -66,7 +66,7 @@
         <label for="cloud-backup">以前の保存内容</label>
         <select id="cloud-backup"><option value="">ログイン後に表示します</option></select>
         <button id="restore-cloud" disabled>選んだ内容を追加して戻す</button>
-        <p class="help">現在の記録は消しません。保存した記録は誤削除を防ぐため保護されています。台の上の球を消しても保存した記録は残ります。</p>
+        <p class="help">バックアップからは削除していない記録を追加で取り込めます。</p>
       </details>
     </aside>
   </main>

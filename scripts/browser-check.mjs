@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 const require=createRequire(import.meta.url);
 // Optional official Playwright package, installed separately or supplied from npm cache.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
-const url='https://billiards-notebook-staging.a0102murakami.workers.dev/';
+const localPort=process.env.BILLIARDS_TEST_LOCAL_PORT;
+if(localPort && !/^\d{1,5}$/.test(localPort))throw new Error('Invalid local test port');
+const url=localPort?`http://127.0.0.1:${localPort}/`:'https://billiards-notebook-staging.a0102murakami.workers.dev/';
 const directory=resolve('.wrangler/browser-check');await mkdir(directory,{recursive:true});
 const browser=await chromium.launch({channel:'msedge',headless:true,chromiumSandbox:true});
 const results=[];
@@ -42,8 +44,16 @@ try {
    await page.locator('#import-json').setInputFiles(file);await page.locator('#confirm-panel:not([hidden])').waitFor();await page.locator('#confirm-accept').click();
    await page.waitForFunction(()=>document.getElementById('confirm-panel').hidden);assert.equal(await page.locator('.saved-item').count(),1,'re-import must not duplicate');
    await page.locator('#settings summary').click();await page.screenshot({path:resolve(directory,name+'.png'),fullPage:true});
+   await page.locator('.saved-actions .danger').click();await page.locator('#confirm-cancel').click();
+   assert.equal(await page.locator('.saved-item').count(),1);
+   await page.locator('.saved-actions .danger').click();await page.locator('#confirm-accept').click();
+   await page.locator('.saved-item').waitFor({state:'hidden'});
+   await page.reload();await page.locator('#settings summary').click();
+   await page.locator('#import-json').setInputFiles(file);await page.locator('#confirm-panel:not([hidden])').waitFor();await page.locator('#confirm-accept').click();
+   await page.waitForFunction(()=>document.getElementById('cloud-status').textContent.includes('バックアップを取り込みました'));
+   assert.equal(await page.locator('.saved-item').count(),0,'old JSON must not resurrect a deletion');
    assert.equal(errors.length,0,'page script errors');
-   results.push({name,width,height,touchEmulation:touch,layout:true,localSaveReload:true,ballAddMoveDelete:true,backupRoundTrip:true,serverWrites:false});
+   results.push({name,width,height,touchEmulation:touch,layout:true,localSaveReload:true,ballAddMoveDelete:true,backupRoundTrip:true,recordDeletion:true,serverWrites:false});
    console.log(name+': layout and local operations passed');
   }finally{await context.close();}
  }
