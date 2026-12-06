@@ -10,12 +10,12 @@ button.addEventListener('click',async()=>{
  try{
   const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
   await signInWithPopup(auth,provider);
-  notify();logout.disabled=false;status.textContent='Googleログインが完了しました。初回はJSONを書き出してから「同期する」を押してください。';
+  logout.disabled=false;button.hidden=true;notify();
  }catch{status.textContent='ログインできませんでした。Googleアカウント・ポップアップ許可・通信を確認してください。端末の記録は残っています。';}
  finally{button.disabled=false;}
 });
 logout.addEventListener('click',async()=>{
- try{await signOut(auth);logout.disabled=true;notify();status.textContent='ログアウトしました。この端末の記録は残っています。';}
+ try{await signOut(auth);logout.disabled=true;button.hidden=false;notify();status.textContent='ログアウトしました。この端末の記録は残っています。';}
  catch{status.textContent='ログアウトできませんでした。ページを閉じると、このアプリの認証情報は破棄されます。';}
 });
 try{
@@ -25,4 +25,4 @@ try{
  // Login credentials never enter localStorage, sessionStorage, or the JSON backup.
  await setPersistence(auth,inMemoryPersistence);button.disabled=false;
  status.textContent='クラウドを使うにはGoogleでログインしてください。端末内の保存はログインせず利用できます。';
-}catch{status.textContent='クラウド認証は準備中または通信できません。端末内の保存とJSONバックアップは利用できます。';}
+}catch{status.textContent='クラウド認証は準備中または通信できません。端末内の保存とバックアップは利用できます。';}

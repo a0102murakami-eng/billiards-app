@@ -1,0 +1,51 @@
+import './require-node24.mjs';
+import {createRequire} from 'node:module';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import assert from 'node:assert/strict';
+const require=createRequire(import.meta.url);
+// Optional official Playwright package, installed separately or supplied from npm cache.
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const url='https://billiards-notebook-staging.a0102murakami.workers.dev/';
+const directory=resolve('.wrangler/browser-check');await mkdir(directory,{recursive:true});
+const browser=await chromium.launch({channel:'msedge',headless:true,chromiumSandbox:true});
+const results=[];
+try {
+ for(const [name,width,height,touch] of [['phone',390,844,true],['phone-landscape',844,390,true],['tablet',820,1180,true],['tablet-landscape',1180,820,true],['pc',1440,1000,false],['small-phone',320,740,true]]){
+  const context=await browser.newContext({viewport:{width,height},hasTouch:touch,isMobile:touch,locale:'ja-JP'});
+  try{
+   const page=await context.newPage(),errors=[];page.on('pageerror',()=>errors.push('page-error'));
+   const response=await page.goto(url);assert.equal(response.status(),200);
+   await page.locator('#palette button').first().waitFor();
+   const layout=await page.evaluate(()=>{
+    const table=document.getElementById('table'),frame=document.querySelector('.table-frame').getBoundingClientRect();
+    return {width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth+1,ratio:table.clientWidth/table.clientHeight,
+     spots:document.querySelectorAll('.spot').length,sights:document.querySelectorAll('.rail-sight').length,
+     sightsInside:[...document.querySelectorAll('.rail-sight')].every(el=>{const r=el.getBoundingClientRect();return r.x>=frame.x-1&&r.right<=frame.right+1&&r.y>=frame.y-1&&r.bottom<=frame.bottom+1;})};
+   });
+   assert.equal(layout.width,width);assert.equal(layout.overflow,false,'horizontal overflow');assert.ok(Math.abs(layout.ratio-2)<.02);assert.equal(layout.spots,3);assert.equal(layout.sights,18);assert.ok(layout.sightsInside);
+   await page.getByRole('button',{name:'白球を選ぶ',exact:true}).click();
+   await page.locator('#table').scrollIntoViewIfNeeded();
+   const box=await page.locator('#table').boundingBox();
+   const dims=await page.locator('#table').evaluate(el=>({border:el.clientLeft,w:el.clientWidth,h:el.clientHeight}));
+   const x=box.x+dims.border+dims.w*.25,y=box.y+dims.border+dims.h*.5;
+   if(touch)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
+   assert.equal(await page.locator('.table-ball').count(),1);
+   const ball=await page.locator('.table-ball').boundingBox();await page.mouse.move(ball.x+ball.width/2,ball.y+ball.height/2);await page.mouse.down();await page.mouse.move(box.x+dims.border+dims.w*.6,y,{steps:6});await page.mouse.up();
+   assert.ok(Math.abs(parseFloat(await page.locator('.table-ball').evaluate(el=>el.style.left))-60)<1,'drag movement');
+   await page.locator('#title').fill('専用画面テスト-'+name);await page.locator('#memo').fill('架空の検証データ。お客様の記録ではありません。');await page.getByRole('button',{name:'この配置を保存',exact:true}).click();
+   assert.equal(await page.locator('.saved-item').count(),1);
+   await page.reload();await page.locator('.saved-actions button').first().click();assert.equal(await page.locator('#memo').inputValue(),'架空の検証データ。お客様の記録ではありません。');assert.equal(await page.locator('.table-ball').count(),1);
+   await page.locator('.table-ball').focus();await page.keyboard.press('Delete');assert.equal(await page.locator('.table-ball').count(),0);assert.equal(await page.locator('.saved-item').count(),1);
+   await page.locator('#settings summary').click();
+   const downloading=page.waitForEvent('download');await page.locator('#export-json').click();const download=await downloading;const file=resolve(directory,name+'-backup.json');await download.saveAs(file);
+   await page.locator('#import-json').setInputFiles(file);await page.locator('#confirm-panel:not([hidden])').waitFor();await page.locator('#confirm-accept').click();
+   await page.waitForFunction(()=>document.getElementById('confirm-panel').hidden);assert.equal(await page.locator('.saved-item').count(),1,'re-import must not duplicate');
+   await page.locator('#settings summary').click();await page.screenshot({path:resolve(directory,name+'.png'),fullPage:true});
+   assert.equal(errors.length,0,'page script errors');
+   results.push({name,width,height,touchEmulation:touch,layout:true,localSaveReload:true,ballAddMoveDelete:true,backupRoundTrip:true,serverWrites:false});
+   console.log(name+': layout and local operations passed');
+  }finally{await context.close();}
+ }
+ await writeFile(resolve(directory,'report.json'),JSON.stringify({url,isolatedStorage:true,realGoogleLoginTested:false,physicalDevicesTested:false,results},null,2));
+}finally{await browser.close();}

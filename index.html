@@ -48,21 +48,29 @@
       <p class="help">配置済みの球をタップすると削除対象に選べます。キーボードでは球を選び、矢印キーで移動・Deleteキーで削除できます。</p>
     </section>
     <aside>
-      <section class="card" aria-labelledby="sync-title">
-        <h2 id="sync-title">バックアップ・端末間共有</h2>
-        <p class="help">まず端末内に保存します。ログイン後「同期する」でスマホとタブレットの記録をまとめます。元の記録は残ります。</p>
-        <div class="actions"><button id="export-json">JSONを書き出す</button><label class="file-label">JSONを取り込む<input id="import-json" type="file" accept=".json,application/json"></label></div>
-        <p id="cloud-status" role="status" aria-live="polite">クラウド未接続。端末内の保存は利用できます。</p>
-        <div class="actions"><button id="login-google" disabled>Googleでログイン</button><button id="sync-cloud" disabled>同期する</button><button id="logout-google" disabled>ログアウト</button></div>
-        <label for="cloud-backup">クラウドのバックアップ</label>
-        <select id="cloud-backup"><option value="">同期後に表示します</option></select>
-        <button id="restore-cloud" disabled>選んだ記録を追加復元</button>
-        <p class="help">同じIDで内容が違う記録は両方残します。復元は現在の記録に追加します。JSONファイルにはメモが含まれるため、安全な場所に保管してください。</p>
+      <section class="card account-card" aria-labelledby="sync-title">
+        <h2 id="sync-title">記録の保存状況</h2>
+        <p id="cloud-status" role="status" aria-live="polite" data-state="local">この端末に保存できます。Googleでログインすると他の端末とも自動で共有できます。</p>
+        <button id="login-google" disabled>Googleでログインして記録を共有</button>
+        <p class="help">ログイン後は自動で保存・共有します。編集した配置は「この配置を保存」で記録してください。</p>
       </section>
       <section class="card"><span class="eyebrow">PRACTICE NOTE</span><h2>配置を記録する</h2><form id="save-form"><label for="title">タイトル</label><input id="title" maxlength="100" placeholder="例：サイドポケットへの薄いカット"><label for="memo">練習メモ</label><textarea id="memo" rows="5" maxlength="5000" placeholder="狙い方、力加減、気づいたことなど"></textarea><button class="primary" type="submit">この配置を保存</button></form><button id="new-layout" class="text-button">新しい配置を作る</button><p class="help">保存するたびに新しい記録を追加します。</p></section>
-      <section class="card"><div class="section-heading"><h2>保存した配置</h2><span id="saved-count">0 件</span></div><p class="storage-note">この端末・ブラウザ内の記録です。ログインして同期すると別端末でも使えます。最初の移行前にJSONを書き出してください。端末内の記録はログアウト後も残ります。</p><div id="saved-list"></div></section>
+      <section class="card"><div class="section-heading"><h2>保存した配置</h2><span id="saved-count">0 件</span></div><p class="storage-note">読み込みたい記録を選んでください。保存するたびに新しい記録が増え、元の記録は残ります。</p><div id="saved-list"></div></section>
+      <details class="card settings" id="settings">
+        <summary>設定・バックアップ</summary>
+        <p class="help">普段は操作不要です。機種変更前には記録のコピーを保存すると安心です。</p>
+        <div class="actions"><button id="sync-cloud" disabled>今すぐ最新にする</button><button id="logout-google" disabled>ログアウト</button></div>
+        <h2>記録のコピー</h2>
+        <div class="actions"><button id="export-json">バックアップを保存</button><label class="file-label">バックアップから取り込む<input id="import-json" type="file" accept=".json,application/json"></label></div>
+        <p class="help">保存したファイルには配置とメモが入ります。他人に渡さず、安全な場所に保管してください。</p>
+        <label for="cloud-backup">以前の保存内容</label>
+        <select id="cloud-backup"><option value="">ログイン後に表示します</option></select>
+        <button id="restore-cloud" disabled>選んだ内容を追加して戻す</button>
+        <p class="help">現在の記録は消しません。保存した記録は誤削除を防ぐため保護されています。台の上の球を消しても保存した記録は残ります。</p>
+      </details>
     </aside>
   </main>
+  <div id="confirm-panel" class="confirmation" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" hidden><div class="confirmation-card"><h2 id="confirm-title">内容をご確認ください</h2><p id="confirm-text"></p><div class="actions"><button id="confirm-cancel">やめる</button><button id="confirm-accept">実行する</button></div></div></div>
   <footer>ビリヤードノート · あなたの練習を、少しずつ記録。</footer>
 </body>
 </html>
