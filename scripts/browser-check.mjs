@@ -66,7 +66,9 @@ try {
    const context=await browser.newContext({viewport:{width,height},locale:'ja-JP'});
    try{const page=await context.newPage();let claimRequests=0,leaked=false;
     page.on('request',r=>{if(r.url().includes(secret))leaked=true;if(r.url().endsWith('/api/invitations/claim'))claimRequests++;});
-    await page.goto(invitation.url);await page.waitForFunction(()=>document.getElementById('invite-status').textContent.includes('招待を確認しました'));
+    await page.goto(url);await page.locator('#palette button').first().waitFor();
+    await page.evaluate(fragment=>{location.hash=fragment;},new URL(invitation.url).hash);
+    await page.locator('#invite-status').filter({hasText:'招待を確認しました'}).waitFor();
     assert.equal(new URL(page.url()).hash,'');assert.equal(claimRequests,0);assert.equal(leaked,false);assert.equal(await page.locator('#claim-invite').isDisabled(),true);
     assert.equal(await page.evaluate(token=>JSON.stringify(localStorage).includes(token)||JSON.stringify(sessionStorage).includes(token),secret),false);
     await page.locator('#invite-account').evaluate(el=>el.textContent='登録するアカウント：'+'x'.repeat(30)+'@gmail.com');
