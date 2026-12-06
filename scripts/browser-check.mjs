@@ -1,6 +1,6 @@
 import './require-node24.mjs';
 import {createRequire} from 'node:module';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 const require=createRequire(import.meta.url);
@@ -13,7 +13,7 @@ const directory=resolve('.wrangler/browser-check');await mkdir(directory,{recurs
 const browser=await chromium.launch({channel:'msedge',headless:true,chromiumSandbox:true});
 const results=[];
 try {
- for(const [name,width,height,touch] of [['phone',390,844,true],['phone-landscape',844,390,true],['tablet',820,1180,true],['tablet-landscape',1180,820,true],['pc',1440,1000,false],['small-phone',320,740,true]]){
+ for(const [name,width,height,touch] of (process.argv.includes('--invitation-only')?[]:[['phone',390,844,true],['phone-landscape',844,390,true],['tablet',820,1180,true],['tablet-landscape',1180,820,true],['pc',1440,1000,false],['small-phone',320,740,true]])){
   const context=await browser.newContext({viewport:{width,height},hasTouch:touch,isMobile:touch,locale:'ja-JP'});
   try{
    const page=await context.newPage(),errors=[];page.on('pageerror',()=>errors.push('page-error'));
@@ -57,5 +57,27 @@ try {
    console.log(name+': layout and local operations passed');
   }finally{await context.close();}
  }
+ const invitationResults=[];
+ if(process.env.BILLIARDS_TEST_INVITATION_FILE){
+  const invitation=JSON.parse(await readFile(process.env.BILLIARDS_TEST_INVITATION_FILE,'utf8'));
+  if(invitation.environment!=='staging'||new URL(invitation.url).origin!==new URL(url).origin)throw Error('Only a staging invitation may be used in browser tests');
+  const secret=new URL(invitation.url).hash.slice('#invite='.length);
+  try{for(const [name,width,height] of [['phone',390,844],['small-phone',320,740],['pc',1440,1000]]){
+   const context=await browser.newContext({viewport:{width,height},locale:'ja-JP'});
+   try{const page=await context.newPage();let claimRequests=0,leaked=false;
+    page.on('request',r=>{if(r.url().includes(secret))leaked=true;if(r.url().endsWith('/api/invitations/claim'))claimRequests++;});
+    await page.goto(invitation.url);await page.waitForFunction(()=>document.getElementById('invite-status').textContent.includes('招待を確認しました'));
+    assert.equal(new URL(page.url()).hash,'');assert.equal(claimRequests,0);assert.equal(leaked,false);assert.equal(await page.locator('#claim-invite').isDisabled(),true);
+    assert.equal(await page.evaluate(token=>JSON.stringify(localStorage).includes(token)||JSON.stringify(sessionStorage).includes(token),secret),false);
+    await page.locator('#invite-account').evaluate(el=>el.textContent='登録するアカウント：'+'x'.repeat(30)+'@gmail.com');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'long account address must wrap');
+    await page.screenshot({path:resolve(directory,'invitation-'+name+'.png'),fullPage:true});
+    invitationResults.push({name,width,height,fragmentRemoved:true,tokenNotStored:true,googleLoginRequired:true,claimNotAutomaticallySubmitted:true});
+    console.log(name+': invitation UI and fragment privacy passed');
+   }finally{await context.close();}
+  }}catch{throw Error('Invitation browser check failed; private URL suppressed');}
+  await writeFile(resolve(directory,'invitation-report.json'),JSON.stringify({environment:'staging',realGoogleLoginTested:false,results:invitationResults},null,2));
+ }
+ if(results.length)
  await writeFile(resolve(directory,'report.json'),JSON.stringify({url,isolatedStorage:true,realGoogleLoginTested:false,physicalDevicesTested:false,results},null,2));
 }finally{await browser.close();}

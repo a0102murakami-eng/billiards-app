@@ -15,7 +15,9 @@
       "workers_dev": true,
       "preview_urls": false,
       "vars": {
-        "APP_ENV": "staging"
+        "APP_ENV": "staging",
+        "AUTH_MODE": "invitation",
+        "APP_URL": "https://billiards-notebook-staging.a0102murakami.workers.dev"
       },
       "d1_databases": [
         {
@@ -33,7 +35,9 @@
       "vars": {
         "APP_ENV": "production",
         "PRODUCTION_RESOURCE_NAME": "billiards-notebook-production",
-        "CUSTOMER_ACCESS_ENABLED": "false"
+        "CUSTOMER_ACCESS_ENABLED": "true",
+        "AUTH_MODE": "invitation",
+        "APP_URL": "https://billiards-notebook-production.a0102murakami.workers.dev"
       },
       "d1_databases": [
         {

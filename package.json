@@ -10,7 +10,8 @@
     "deploy:check": "npm run build && node scripts/staging.mjs --dry-run && node scripts/production.mjs --dry-run",
     "deploy:staging": "npm run build && node scripts/staging.mjs --confirm-staging",
     "dev:node": "npm run build && node scripts/dev-node.mjs",
-    "deploy:production:locked": "npm run build && node scripts/production.mjs --confirm-production --bootstrap-locked"
+    "deploy:production:locked": "npm run build && node scripts/production.mjs --confirm-production --bootstrap-locked",
+    "deploy:production:invitation": "npm run build && node scripts/production.mjs --confirm-production --invite-only"
   },
   "engines": {
     "node": ">=24 <25"

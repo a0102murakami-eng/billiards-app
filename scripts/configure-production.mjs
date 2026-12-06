@@ -3,6 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {publicAuthConfig} from '../server/auth.mjs';
 import {productionProject,validateEnvironments} from './environments.mjs';
 const config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));validateEnvironments(config);
+if(config.env.production.vars.AUTH_MODE==='invitation')throw Error('Manual account registration is disabled; use invitations.mjs');
 const publicConfig=JSON.parse(readFileSync('.wrangler/production-firebase-config.json','utf8'));
 if(publicAuthConfig({FIREBASE_PUBLIC_CONFIG:JSON.stringify(publicConfig)}).projectId!==productionProject)throw Error('Wrong Firebase project');
 const user=JSON.parse(readFileSync('.wrangler/production-allowed-user.json','utf8'));

@@ -1,20 +1,21 @@
+import {checkInvitation,claimInvitation,validInvitation} from './invitations.mjs';
 import {productionProject} from '../scripts/environments.mjs';
 import Data from '../data.js';
-import {identity,publicAuthConfig} from './auth.mjs';
+import {identity,googleIdentity,publicAuthConfig} from './auth.mjs';
 const encoder=new TextEncoder();
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"}});
 const fail=(code,status)=>json({error:code},status);
-async function readLimited(request){
-  if(Number(request.headers.get('Content-Length'))>Data.CLOUD_MAX_BYTES)throw new Error('too-large');
+async function readLimited(request,limit=Data.CLOUD_MAX_BYTES){
+  if(Number(request.headers.get('Content-Length'))>limit)throw new Error('too-large');
   if(!request.body)throw new Error('invalid');
   const reader=request.body.getReader();let size=0;const chunks=[];
-  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>Data.CLOUD_MAX_BYTES){await reader.cancel();throw new Error('too-large');}chunks.push(value);}}finally{reader.releaseLock();}
+  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw new Error('too-large');}chunks.push(value);}}finally{reader.releaseLock();}
   const all=new Uint8Array(size);let offset=0;for(const c of chunks){all.set(c,offset);offset+=c.length;}
   return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(all));
 }
 const latest=async(db,owner)=>await db.prepare('SELECT version, payload, created_at FROM snapshots WHERE owner=? ORDER BY version DESC LIMIT 1').bind(owner).first();
 const readSnapshot=row=>row?Data.readSnapshot(row.payload):{records:[],deletedIds:[]};
-export function createHandler(verify=identity){
+export function createHandler(verify=identity,verifyGoogle=googleIdentity){
  return {async fetch(request,env){
   try{
    const url=new URL(request.url);
@@ -26,7 +27,7 @@ export function createHandler(verify=identity){
     if(marker?.environment!=='production')return fail('environment-mismatch',503);
    }
    let customerReady=!production;
-   if(production && env.CUSTOMER_ACCESS_ENABLED==='true' && env.ALLOWED_UID && env.ALLOWED_EMAIL){
+   if(production && env.CUSTOMER_ACCESS_ENABLED==='true' && (env.AUTH_MODE==='invitation'||(env.ALLOWED_UID && env.ALLOWED_EMAIL))){
     try{customerReady=publicAuthConfig(env).projectId===productionProject;}catch{}
    }
    if(url.pathname==='/health' && request.method==='GET'){
@@ -43,7 +44,7 @@ export function createHandler(verify=identity){
    }
    if(!url.pathname.startsWith('/api/')){
     if(!['GET','HEAD'].includes(request.method))return fail('method-not-allowed',405);
-    const allowed=['/','/index.html','/style.css','/script.js','/data.js','/auth-client.js'];
+    const allowed=['/','/index.html','/style.css','/script.js','/data.js','/auth-client.js','/invite.js'];
     if(!allowed.includes(url.pathname))return fail('not-found',404);
     const response=await env.ASSETS.fetch(request);const headers=new Headers(response.headers);
     let domain='';try{domain='https://'+publicAuthConfig(env).authDomain;}catch{}
@@ -51,6 +52,15 @@ export function createHandler(verify=identity){
     headers.set('Cross-Origin-Opener-Policy','same-origin-allow-popups');
     headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','no-referrer');headers.set('Cache-Control','no-store');headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
     return new Response(response.body,{status:response.status,headers});
+   }
+   if(env.AUTH_MODE==='invitation' && ['/api/invitations/check','/api/invitations/claim'].includes(url.pathname)){
+    if(request.method!=='POST')return fail('method-not-allowed',405);
+    if(request.headers.get('Origin')!==url.origin||request.headers.get('X-Notebook-Request')!=='1'||!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))return fail('request-rejected',403);
+    let body;try{body=await readLimited(request,1024);}catch{return fail('invalid-invitation',400);}
+    if(!validInvitation(body?.token))return fail('invalid-invitation',400);
+    if(url.pathname.endsWith('/check')){const found=await checkInvitation(env.DB,body.token);return found?json({available:true,...found}):fail('invitation-unavailable',410);}
+    let google;try{google=await verifyGoogle(request,env);}catch{return fail('unauthenticated',401);}
+    try{const claimed=await claimInvitation(env.DB,body.token,google);return claimed?json(claimed):fail('invitation-unavailable',410);}catch(e){return fail(e.message==='recent-login-required'?'recent-login-required':'registration-unavailable',e.message==='recent-login-required'?401:503);}
    }
    let user;try{user=await verify(request,env);}catch(e){return fail(e.message==='auth-unconfigured'?'auth-unconfigured':'unauthenticated',e.message==='auth-unconfigured'?503:401);}
    if(!env.DB)return fail('database-unconfigured',503);

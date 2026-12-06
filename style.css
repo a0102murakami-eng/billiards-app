@@ -41,3 +41,6 @@ input,textarea,select { font-size: 16px; }
 .confirmation-card { max-width: 480px; width: 100%; background: white; padding: 24px; border-radius: 16px; }
 .confirmation-card p { line-height: 1.8; overflow-wrap: anywhere; }
 @media(max-width:600px) { .account-card button { width: 100%; } .saved-actions button { min-width: 100px; } }
+
+#invite-card { min-width: 0; }
+#invite-account, #invite-status { overflow-wrap: anywhere; }

@@ -2,13 +2,13 @@
 
 球配置とメモを記録するアプリです。ブラウザ内保存に加え、JSONバックアップと、Googleログインによる1名限定のWorkers＋D1同期を実装しています。
 
-**本番専用Worker・D1・Firebaseを構築済みです。お客様のGoogleアカウント未確定のため、本番は設定中の案内のみを表示し、データAPIを閉じています。**
+**招待リンク方式へ変更済みです。メールの事前登録は不要で、お客様自身のGoogleログインと一度限りの招待で1名の利用者を登録します。登録済みのGoogleアカウントだけが記録へアクセスできます。**
 
-- 本番URL（利用者設定待ち）: https://billiards-notebook-production.a0102murakami.workers.dev/
+- 通常の本番URL（初回は専用招待リンクを使用）: https://billiards-notebook-production.a0102murakami.workers.dev/
 - 本番の状況: [docs/HANDOVER.md](docs/HANDOVER.md)
 - 開発URL: https://billiards-notebook-staging.a0102murakami.workers.dev/
 - 既存本番: GitHub Pagesのmainブランチ（今回変更しません）
-- 作業・保存先: feature/production-isolation-20261207
+- 作業・保存先: feature/invitation-enrollment-20261207
 - お客様向け操作: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)
 - 管理・復旧: [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md)
 - 本番移行準備: [docs/PRODUCTION-PLAN.md](docs/PRODUCTION-PLAN.md)
@@ -39,3 +39,7 @@ Firebase認証のトークンはメモリだけに保持し、バックアップ
 Firebase Sparkは支払い情報不要。課金アカウントを紐付けず、電話/SMS認証や有料機能を使いません。Workers Free＋D1 Freeの範囲内なら月額0円を想定します。無料枠の上限では処理を停止し、有料へ自動変更しません。Cloudflare Workers Free・支払い方法未登録は2026-12-07の所有者確認済みです。本番FirebaseもSpark表示・課金未接続を確認しました。
 
 公式資料: https://firebase.google.com/docs/projects/billing/firebase-pricing-plans 、https://developers.cloudflare.com/d1/platform/pricing/ 、https://developers.cloudflare.com/d1/reference/time-travel/
+
+## 招待リンクでの納品
+
+招待の発行/失効/再発行は[管理手順](docs/INVITATION-ADMIN.md)、お客様への文案は[納品案内](docs/CUSTOMER-INVITATION.md)、別案件への再利用は[設計と導入手順](docs/INVITATION-REUSE.md)を参照。招待の平文はDB・Git・運用ログへ保存しない。配布用の実リンクはローカルの.wrangler/invitations内だけに保存する。

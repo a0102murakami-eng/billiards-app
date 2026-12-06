@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ビリヤードノート | 球配置を記録</title>
+  <script src="invite.js"></script>
   <link rel="stylesheet" href="style.css">
   <script src="data.js" defer></script>
   <script src="script.js" defer></script>
@@ -48,6 +49,13 @@
       <p class="help">配置済みの球をタップすると削除対象に選べます。キーボードでは球を選び、矢印キーで移動・Deleteキーで削除できます。</p>
     </section>
     <aside>
+      <section class="card account-card" id="invite-card" hidden>
+        <h2>ご利用登録</h2>
+        <p id="invite-status" role="status" aria-live="polite">招待リンクを確認しています…</p>
+        <p id="invite-account"></p>
+        <button id="claim-invite" disabled>このGoogleアカウントで利用を開始</button>
+        <p class="help">ご自身のアカウントでGoogleログインしてから登録してください。登録後は他の端末でも同じアカウントで使えます。</p>
+      </section>
       <section class="card account-card" aria-labelledby="sync-title">
         <h2 id="sync-title">記録の保存状況</h2>
         <p id="cloud-status" role="status" aria-live="polite" data-state="local">この端末に保存できます。Googleでログインすると他の端末とも自動で共有できます。</p>
