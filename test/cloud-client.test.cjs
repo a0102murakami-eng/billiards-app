@@ -33,3 +33,41 @@ test('cloud backup restore is additive and preserves newer local records',async(
  const a=app(async(path,options)=>{if(path==='/api/backups')return ok({backups:[{version:1,created_at:'2026-12-01T00:00:00Z'}]});if(base(path))return base(path);if(path==='/api/backups/1')return ok({records:[old]});if(options.method==='PUT'){sent=JSON.parse(options.body);return ok({version:2});}return ok({version:1,records:[record]});});
  try{await settle(()=>!a.d.getElementById('sync-cloud').disabled);a.d.getElementById('sync-cloud').click();await settle(()=>!a.d.getElementById('restore-cloud').disabled);a.d.getElementById('restore-cloud').click();await settle(()=>a.records().length===2);await settle(()=>sent.records.length===2);assert.equal(a.records().find(r=>r.id==='one').memo,'元データ');}finally{a.close();}
 });
+
+
+test('independent devices and replacement browser share Worker/SQLite data; JSON recovery and old backup preserve all records',async()=>{
+ const {memoryD1}=await import('./sqlite.mjs');
+ const {createHandler}=await import('../server/worker.mjs');
+ const {identity}=await import('../server/auth.mjs');
+ const {generateKeyPair,exportJWK,createLocalJWKSet,SignJWT}=await import('jose');
+ const Data=require('../data.js'), db=memoryD1();
+ await db.exec(fs.readFileSync('migrations/0001_snapshots.sql','utf8'));
+ const {privateKey,publicKey}=await generateKeyPair('RS256'),jwk=await exportJWK(publicKey);jwk.kid='device-test';
+ const keys=createLocalJWKSet({keys:[jwk]}),handler=createHandler((r,e)=>identity(r,e,keys));
+ const project='device-test',env={APP_ENV:'staging',DB:db,ALLOWED_UID:'one',ALLOWED_EMAIL:'customer@example.test',FIREBASE_PUBLIC_CONFIG:JSON.stringify({projectId:project,apiKey:'test-key-not-a-real-key-12345',authDomain:project+'.firebaseapp.com',appId:'1:1234:web:abcdef'})};
+ const jwt=await new SignJWT({email:env.ALLOWED_EMAIL,email_verified:true,firebase:{sign_in_provider:'google.com'},auth_time:Math.floor(Date.now()/1000)}).setProtectedHeader({alg:'RS256',kid:'device-test'}).setSubject('one').setIssuer('https://securetoken.google.com/'+project).setAudience(project).setIssuedAt().setExpirationTime('1h').sign(privateKey);
+ let restored=false;
+ const fetcher=(path,options={})=>{if(path==='/api/backups/1')restored=true;return handler.fetch(new Request('https://test.invalid'+path,{...options,headers:{...options.headers,Authorization:'Bearer '+jwt,Origin:'https://test.invalid','Content-Type':'application/json','X-Notebook-Request':'1'}}),env);};
+ const devices=[];
+ async function sync(a){await settle(()=>!a.d.getElementById('sync-cloud').disabled);a.d.getElementById('cloud-status').textContent='';a.d.getElementById('sync-cloud').click();await settle(()=>!a.d.getElementById('sync-cloud').disabled && a.d.getElementById('cloud-status').textContent.includes('同期しました'));await settle(()=>a.d.getElementById('cloud-backup').options.length>0);await tick();}
+ try{
+  const phone=app(fetcher),tablet=app(fetcher,[]);devices.push(phone,tablet);
+  assert.notEqual(phone.w.localStorage,tablet.w.localStorage);
+  await sync(phone);await sync(tablet);assert.deepEqual(tablet.records(),[record]);
+  tablet.d.getElementById('title').value='タブレットの新記録';
+  tablet.d.getElementById('save-form').dispatchEvent(new tablet.w.Event('submit',{cancelable:true}));
+  await settle(()=>tablet.records().length===2);
+  await new Promise(r=>setTimeout(r,900));await settle(()=>!tablet.d.getElementById('sync-cloud').disabled);
+  const remoteCheck=await (await fetcher('/api/data')).json();assert.equal(remoteCheck.records.length,2,'tablet upload must finish: '+tablet.d.getElementById('cloud-status').textContent);
+  await sync(phone);assert.equal(phone.records().length,2);
+  const replacement=app(fetcher,[]);devices.push(replacement);await sync(replacement);
+  assert.deepEqual(replacement.records(),phone.records());
+  const json=Data.encode(replacement.records()),offline=app(fetcher,[]);devices.push(offline);
+  const input=offline.d.getElementById('import-json');Object.defineProperty(input,'files',{value:[{size:Buffer.byteLength(json),text:async()=>json}]});input.dispatchEvent(new offline.w.Event('change'));
+  await settle(()=>offline.records().length===2);assert.deepEqual(offline.records(),replacement.records());
+  replacement.d.getElementById('cloud-status').textContent='';replacement.d.getElementById('cloud-backup').value='1';replacement.d.getElementById('restore-cloud').click();
+  await settle(()=>restored);await settle(()=>replacement.d.getElementById('cloud-status').textContent.includes('同期しました'));
+  assert.ok(replacement.d.getElementById('cloud-status').textContent.includes('同期しました'));
+  assert.equal(replacement.records().length,2);assert.equal(phone.records().length,2);
+ }finally{for(const d of devices)d.close();db.close();}
+});

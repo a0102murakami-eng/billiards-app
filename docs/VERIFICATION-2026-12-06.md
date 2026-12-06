@@ -1,27 +1,33 @@
-# 検証記録 2026-12-06
+# 検証記録 2026-12-06（最終更新）
 
-## 実施済み
+## 実環境で確認した内容
 
-- Node.js 24の自動テスト26件すべて成功。
-- GitHub ActionsのUbuntu環境でもテスト・dry-run・本番依存監査が成功。
-  https://github.com/a0102murakami-eng/billiards-app/actions/runs/47618801386
-- ローカルの全依存npm auditは検出0件。検出された開発用WebSocketと未使用Firestore経由のgRPC依存は互換修正版へ更新済み。
-- Git候補34ファイルの秘密鍵・Google APIキー・GitHubトークン・OAuthアクセストークン・固定JWT・確認用個人メールのパターン照合で検出0件。.wrangler、認証ログ、生成物は除外。
-- 新規開発Workerの公開版be8565a8-d4b1-4e6e-9499-913d3cc92650。/と/healthは200。/healthはWorkerからD1へのSELECTを実行。
-- /api/session、/api/data、/api/backupsは認証未設定のため503。秘密設定・Wrangler設定・SQLファイルのURLは404。
-- scripts/verify-staging.mjsで上記公開確認を再現可能。HTTP200確認は5回までの再試行と10秒タイムアウト付き。
-- 実際の開発D1にも、顧客UIDと一致しない専用の架空テスト領域で書き込み・読み取り・履歴参照・2リクエストの競合保護を確認。既存データ削除は0件。
-- GitHub Pagesの公開元はmain。mainは7c63b9a1f279470c18e5c5e1b36ae66a54bba0c6のまま。変更はfeature/cloud-backup-staging-20261206へ保存。
-- 既存Cloudflare Workerの公開ID・公開日時が開発Worker作成前の記録と一致。
-- Google開発プロジェクトbilliards-notebook-dev-a0102はbillingEnabled=false、課金アカウント未接続。カード・課金設定の変更なし。
-- workerd 1.20261201.1の公式アーカイブSHA-512はlockfileと一致。実行ファイルSHA-256は29cfd32832ea95885a358fe7f28bc95a65a8bbc72fd79f741b16c9491552f34cで公式配布物と一致。未署名とCode Integrity 3077/3033による拒否を確認。保護は変更せず、Node.js＋SQLiteサーバーの代替で起動・HTTP確認。
+- Firebase Spark表示を確認済み。今回もbillingEnabled=false、課金アカウント未接続をAPIで確認。Googleのみ有効、開発URL/localhostを許可。
+- 本人によるGoogle認証完了後、許可UIDのGoogle連携・メール確認済みをAPIで確認。
+- PCブラウザで球の配置・移動・保存、JSONダウンロード、架空記録A/Bの実D1同期、バックアップ版1/2表示を確認済み。
+- 開発URLとD1 SELECTを行う/healthはHTTP200。未ログインのデータAPIは拒否、設定ファイルは404。
+- 開発公開版: 6324a335-49c8-4fdf-b76a-3547347ee313。今回アプリ本体・公開設定は変更せず、検証と資料だけ追加。
+- 既存Cloudflare本番の公開ID・版・公開日時が保存済み基準と一致。GitHub mainも既存のまま維持する。
+- 実D1の架空専用領域で保存・読取・履歴・同時更新防止は前回検証済み。既存データ削除なし。
 
-## 未完了
+## 自動検証とその限界
 
-Firebaseの追加は、権限4項目、管理API有効化、Google 2段階認証後のCLI再認証、公式CLIの再試行を行っても403（The caller does not have permission）。原因は断定できていません。規約未同意を示す専用エラーは取得できていません。
+Node.js24で27件。既存26件に、独立したlocalStorageを持つ複数ブラウザを実際のWorkerハンドラー・署名検証・SQLiteへ接続する統合テストを追加。スマホ相当からタブレット相当への同期、新規記録の逆方向共有、空の新端末への復元、JSONファイル取り込み、旧版の追加復元で新しい記録が残ることを確認する。認証鍵と利用者は架空のテスト専用。Firebase実ログイン/実ネットワーク/実D1の端末間試験の代わりにはしない。
 
-Firebaseの実Googleログイン、固定UID設定、未許可の実アカウントでの拒否、アプリ経由の実クラウド同期・機種変更・復元は未検証です。署名付き架空トークンでの自動テスト成功とは区別します。
+280/700/1100pxの座標・DOM操作、3スポット・18ポイント、球操作、メモ、保存/読み込み、入力検証、署名・期限・固定UID制限、CSRF、所有者分離、通信再試行、競合409、追加復元を検証。jsdomは実描画やタッチの再現ではない。
 
-画面幅280/700/1100pxでの座標とDOM操作はjsdomで検証しました。実際のスマホ/タブレット/PCの描画・タッチ操作・スポットやレール目印の目視は未検証です。
+実ブラウザの復元最終確認は確認ダイアログで安全チェックが停止したため未完了。制限回避や実利用者トークンの取り出しはせず、自動統合テストで補強した。実機でのタッチ・縦横表示と未許可Googleアカウントでの実ログイン拒否は未実施（認証拒否ロジックは自動試験済み）。
 
-CloudflareのFree状態の管理画面確認、長期バックアップ保管先と担当の決定、お客様のGoogleアカウント確定、旧本番データの実移行も残っています。現状を納品完了として扱いません。
+workerdは公式配布物と一致するがWindows Code Integrityで拒否。保護を維持しNode24＋SQLiteと実開発Workerで代替。起動拒否そのものは未解消。
+
+## 料金と納品条件
+
+Firebase Sparkは支払い方法不要。Identity Platform利用時のSparkは通常のプロバイダーで3000DAU上限。Cloudflare Workers Free/D1 Free内なら想定月額0円。D1 Freeは上限超過でクエリ失敗となる。アカウントの契約読取APIは403のためCloudflare Free契約状態の最終確認は所有者の管理画面で必要。権限拡大や有料変更は行わない。
+
+公式資料（2026-12-06確認）:
+- https://firebase.google.com/pricing
+- https://firebase.google.com/docs/auth/
+- https://developers.cloudflare.com/workers/platform/limits/
+- https://developers.cloudflare.com/d1/platform/pricing/
+
+旧本番の実データは未移行・未削除。本番未公開。顧客Googleアカウント、本番URL、バックアップ担当/保管先/保持期間、実機受入を確定後に本番公開の承認を得る。

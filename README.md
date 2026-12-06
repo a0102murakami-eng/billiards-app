@@ -2,7 +2,7 @@
 
 球配置とメモを記録するアプリです。ブラウザ内保存に加え、JSONバックアップと、Googleログインによる1名限定のWorkers＋D1同期を実装しています。
 
-**現在、Firebaseの実環境設定が未完了のため、公開開発版のクラウドAPIは503で拒否されます。ログインと実端末間同期は未検証です。納品・本番公開はまだできません。**
+**開発環境のFirebase Googleログインと実D1同期は確認済みです。実機での最終受入・お客様アカウントの確定・Cloudflare Free契約状態の確認が残ります。本番公開はしていません。**
 
 - 開発URL: https://billiards-notebook-staging.a0102murakami.workers.dev/
 - 既存本番: GitHub Pagesのmainブランチ（今回変更しません）

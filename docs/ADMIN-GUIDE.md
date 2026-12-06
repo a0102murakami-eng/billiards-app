@@ -6,11 +6,11 @@
 
 カード登録、課金紐付け、Blaze移行、既存データ削除、Windows保護の無効化は行いません。
 
-## Firebase設定の残作業
+## Firebase設定と利用者の変更
 
-Google Cloudのbilliards-notebook-dev-a0102を既存のまま使用します。課金未接続はAPIで確認済み。Firebase追加は必要権限・管理API有効化・2段階認証後のCLI再ログインを行っても403のため、Firebaseコンソールで追加可能か本人による確認が必要です。新規の別プロジェクトを作り直したり、権限を無制限に広げたりしないでください。
+billiards-notebook-dev-a0102でFirebase設定・Googleプロバイダー有効化・開発ドメイン登録を完了しています。Sparkは管理画面で確認済み、課金アカウント未接続もAPIで再確認しました。確認用管理者のGoogleログイン、固定UID、確認済みメール、実D1同期を確認済みです。以前のFirebase追加403は解消済みです。電話/SMS等は追加しません。
 
-追加できたらSpark・課金未接続を確認し、Googleのみを有効にします。電話/SMS、匿名、メール/パスワード等は無効のままにします。許可ドメインは開発用workers.devホストとlocalhost、必要なら127.0.0.1だけです。Google側のサポートメールや同意画面は所有者が確認します。
+正式なお客様は未登録です。納品前に利用するGoogleアカウントを本人と確定し、変更の承認を得て許可UID/メールを更新します。管理者とお客様を同時に無制限許可しません。別UIDでは別のデータ領域になるため、管理者の検証記録を顧客データとして移しません。旧データはJSONで退避し、本人の端末で追加取り込み・同期・件数確認を行います。
 
 Webアプリの公開設定を.wrangler/firebase-config.jsonへ保存し、許可した利用者の初回Googleログイン後にFirebase AuthenticationでUIDを確認します。.wrangler/allowed-user.jsonに{"email":"許可メール","uid":"確認したUID"}を保存します。値はチャット・ログ・Gitに表示しません。許可対象が未確定ならAPIは閉じたままにします。
 
@@ -43,3 +43,9 @@ workerd 1.20261201.1は公式npmアーカイブとlockfileのSHA-512が一致し
 npm ci、npm test、npm run deploy:check、npm audit。公開後は/と/healthの200、ログイン前のAPI拒否、許可利用者の保存/取得、未許可利用者の拒否、2端末での共有を確認します。ログにトークン・配置本文・メールを出しません。
 
 参考: https://firebase.google.com/docs/auth/admin/verify-id-tokens 、https://firebase.google.com/docs/projects/billing/firebase-pricing-plans 、https://developers.cloudflare.com/d1/reference/time-travel/
+
+## 納品と復旧の担当
+
+配布物はGitHubのfeatureブランチ、USER-GUIDE、検証記録、納品前確認表です。開発URLは検証専用です。mainへのマージは旧GitHub Pagesの本番公開を起動するので、承認前に行いません。本番URL・Google許可ドメイン・本番専用DB/許可利用者・バックアップ担当を確定してから公開手順を別途作成します。
+
+推奨する運用案は、利用者が週1回と機種変更前にJSONを書き出し、暗号化された保管先へ保存することです。管理者が月1回容量と復元を確認します。保持期間・保管先・担当者はお客様との合意待ちです。復元は既存データを退避して追加取り込みし、件数・球配置・メモを確認します。原本や履歴を自動削除しません。
