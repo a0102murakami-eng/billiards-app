@@ -1,6 +1,7 @@
 "use strict";
 (() => {
   const KEY = "billiards-notebook-v1";
+  const Data = globalThis.NotebookData;
   const R = 0.018; // 台の幅を1、高さを0.5として扱う。
   const colors = ["#fff", "#edc32b", "#2460ad", "#cf353b", "#764492", "#e27c26", "#27815b", "#873d39", "#202827", "#edc32b", "#2460ad", "#cf353b", "#764492", "#e27c26", "#27815b", "#873d39"];
   const $ = id => document.getElementById(id);
@@ -47,7 +48,7 @@
   }
   function persist(next) {
     if (!storageHealthy) { message("保存先を読み込めないため保存できません。ブラウザの保存設定・既存データを確認してください。", true); return false; }
-    try { localStorage.setItem(KEY, JSON.stringify(next)); records = next; renderRecords(); return true; }
+    try { localStorage.setItem(KEY, JSON.stringify(next)); records = next; renderRecords(); queueSync(); return true; }
     catch (_) { message("保存できませんでした。保存容量やブラウザの設定を確認してください。現在の配置は画面に残っています。", true); return false; }
   }
   function renderPalette() {
@@ -126,11 +127,124 @@
       const memo=document.createElement("p");memo.textContent=record.memo;
       const actions=document.createElement("div");actions.className="saved-actions";
       const load=document.createElement("button");load.textContent="読み込む";load.addEventListener("click",()=>{if(!mayReplace())return;balls=record.balls.map(b=>({...b}));$("title").value=record.title;$("memo").value=record.memo;active=null;selected=null;dirty=false;render();message(`「${record.title}」を読み込みました。`);});
-      const remove=document.createElement("button");remove.textContent="削除";remove.className="danger";remove.addEventListener("click",()=>{if(confirm(`「${record.title}」を保存一覧から削除しますか？`))if(persist(records.filter(r=>r.id!==record.id)))message("保存した記録を削除しました。");});
+      const remove=document.createElement("button");remove.textContent="端末から削除";remove.className="danger";remove.addEventListener("click",()=>{if(confirm(`「${record.title}」を保存一覧から削除しますか？`))if(persist(records.filter(r=>r.id!==record.id)))message("保存した記録を削除しました。");});
       actions.append(load,remove);item.append(title,meta,memo,actions);$("saved-list").append(item);
     }
   }
   window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
   window.addEventListener("storage", e=>{if(e.key===KEY){storageHealthy=false;message("別のタブで保存データが変更されました。保存を続ける前に、このページを再読み込みしてください。未保存の内容は先に控えてください。",true);}});
+
+  let cloudOwner = null, syncing = false, syncEnabled = false, syncTimer = null, authEpoch = 0;
+  const cloudMessage = text => { $("cloud-status").textContent = text; };
+  function downloadBackup() {
+    const blob = new Blob([Data.encode(records)], { type: "application/json" });
+    const url = URL.createObjectURL(blob), link = document.createElement("a");
+    link.href = url; link.download = "billiards-backup-" + new Date().toISOString().slice(0,10) + ".json";
+    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url),1000);
+  }
+  $("export-json").addEventListener("click", () => {
+    if (!storageHealthy) { cloudMessage("保存データが正常に読み込めないため書き出しを停止しています。元データを保全して確認してください。"); return; }
+    try { downloadBackup(); cloudMessage("JSONを書き出しました。ダウンロード先を確認してください。"); } catch { cloudMessage("書き出せませんでした。端末内の記録は変更していません。"); }
+  });
+  async function importFile(file) {
+    if (!file || !storageHealthy) return;
+    if (file.size > Data.MAX_BYTES) { cloudMessage("JSONは32MB以下にしてください。記録は変更していません。"); return; }
+    try {
+      const imported = Data.decode(await file.text()), merged = Data.merge(records, imported);
+      if (!confirm(`${imported.length}件を取り込みます。既存記録は消さず、内容が違う記録は両方残します。よろしいですか？`)) return;
+      if (persist(merged)) cloudMessage("JSONを取り込みました。元の記録も残っています。");
+    } catch { cloudMessage("取り込めません。JSONの形式・容量・件数を確認してください。元の記録は変更していません。"); }
+  }
+  $("import-json").addEventListener("change", async e => { await importFile(e.target.files[0]); e.target.value = ""; });
+  async function api(path, options = {}) {
+    const headers = { ...options.headers };
+    if (options.method) { headers["Content-Type"] = "application/json"; headers["X-Notebook-Request"] = "1"; }
+    let last;
+    for (let attempt=0; attempt<3; attempt++) {
+      try {
+        const token=await globalThis.NotebookAuth?.getToken();
+        if(!token){const error=new Error("login-required");error.status=401;throw error;}
+        headers.Authorization="Bearer "+token;
+        const response = await fetch(path, { ...options, headers, credentials:"same-origin", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(10000) });
+        if (!response.ok) { const err = new Error("http"); err.status=response.status; throw err; }
+        return await response.json();
+      } catch (error) {
+        last=error;
+        if (error.status && error.status<500 || attempt===2) break;
+        await new Promise(done=>setTimeout(done,500*(attempt+1)));
+      }
+    }
+    throw last;
+  }
+  async function session() {
+    const user = await api("/api/session");
+    if (!user.authenticated || typeof user.owner !== "string" || !/^[a-f0-9]{64}$/.test(user.owner)) throw new Error("identity");
+    if (cloudOwner && cloudOwner !== user.owner) { syncEnabled=false; throw new Error("identity-changed"); }
+    cloudOwner=user.owner; $("sync-cloud").disabled=false;
+    return user;
+  }
+  async function backups() {
+    const result=await api("/api/backups");
+    const select=$("cloud-backup"); select.replaceChildren();
+    for (const item of result.backups) {
+      const option=document.createElement("option"); option.value=String(item.version);
+      option.textContent=`版 ${item.version} · ${new Date(item.created_at).toLocaleString("ja-JP")}`; select.append(option);
+    }
+    $("restore-cloud").disabled=!result.backups.length;
+  }
+  function queueSync() {
+    if (!syncEnabled || syncing) return;
+    clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncCloud(),800);
+  }
+  async function syncCloud(extra = []) {
+    if (syncing || !storageHealthy) return;
+    syncing=true; $("sync-cloud").disabled=true;
+    let sentRecords=null, committed=false;
+    const epoch=authEpoch;
+    try {
+      await session();
+      const remote=await api("/api/data");
+      if(epoch!==authEpoch)throw new Error("login-changed");
+      const combined=Data.merge(Data.cleanRecords(remote.records),Data.merge(records,extra));
+      // Make the recovered/merged records durable locally before any network write.
+      if (!persist(combined)) throw new Error("local-save-failed");
+      sentRecords=combined;
+      const requestId=crypto.randomUUID();
+      const body=JSON.stringify({baseVersion:remote.version,requestId,records:combined});
+      if (new TextEncoder().encode(body).length>Data.CLOUD_MAX_BYTES) throw new Error("too-large");
+      await api("/api/data",{method:"PUT",body});
+      if(epoch!==authEpoch)throw new Error("login-changed");
+      syncEnabled=true; committed=true;
+      cloudMessage("同期しました。この端末とクラウドの記録を両方残しています。");
+      await backups();
+    } catch (error) {
+      if(error.status===401 || error.status===403){syncEnabled=false;cloudOwner=null;cloudMessage("認証の有効期限などを確認してください。ログインし直して同期できます。端末内の記録は残っています。");}
+      else if(error.status===409) cloudMessage("別の端末の更新を検出しました。上書きしていません。「同期する」をもう一度押すと、両方をまとめて保存します。");
+      else if(error.status===413 || error.message==="too-large") cloudMessage("クラウド同期は記録全体で1MBまでです。JSONバックアップと端末内の記録は利用できます。管理者へ連絡してください。");
+      else if(error.status===507) cloudMessage("クラウドのバックアップ容量に達しました。JSONを書き出して管理者へ連絡してください。端末内の記録は残っています。");
+      else cloudMessage("同期できませんでした。端末内の記録は残っています。通信・容量を確認して「同期する」で再試行してください。");
+    } finally {
+      syncing=false;$("sync-cloud").disabled=!cloudOwner;
+      // Saves that arrived during an in-flight request must not be lost.
+      if(committed && records!==sentRecords) queueSync();
+    }
+  }
+  $("sync-cloud").addEventListener("click",()=>syncCloud());
+  $("restore-cloud").addEventListener("click",async()=>{
+    const version=$("cloud-backup").value;
+    if (!/^[1-9][0-9]*$/.test(version) || syncing || !storageHealthy) return;
+    if(!confirm("選んだバックアップの記録を追加復元します。現在の記録は消しません。よろしいですか？"))return;
+    try { await session();const old=await api("/api/backups/"+version);await syncCloud(Data.cleanRecords(old.records)); }
+    catch { cloudMessage("バックアップを取得できません。ログイン・通信を確認してください。記録は消していません。"); }
+  });
+  window.addEventListener("online",()=>{if(syncEnabled)syncCloud();});
+  // Both devices get the latest data when returning to the app. No unsaved board edits are replaced.
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&syncEnabled)syncCloud();});
+  window.addEventListener("notebook-auth",()=>{
+    authEpoch++;cloudOwner=null;syncEnabled=false;clearTimeout(syncTimer);$("sync-cloud").disabled=true;$("restore-cloud").disabled=true;$("cloud-backup").replaceChildren();
+    session().then(()=>cloudMessage("ログイン済みです。初回はJSONを書き出してから「同期する」を押してください。")).catch(()=>cloudMessage("未ログイン、またはこのアプリの利用が許可されていません。端末の記録は残っています。"));
+  });
+  if (typeof fetch === "function") session().then(()=>cloudMessage("ログイン済みです。初回はJSONを書き出してから「同期する」を押してください。同期後の新規保存は自動送信します。")).catch(()=>{});
+
   loadStorage();render();renderRecords();
 })();

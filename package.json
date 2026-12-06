@@ -1,0 +1,29 @@
+{
+  "name": "billiards-notebook",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.cjs test/*.test.mjs",
+    "pretest": "node scripts/require-node24.mjs",
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && wrangler dev --env staging --local --ip 127.0.0.1",
+    "db:local": "wrangler d1 migrations apply billiards-notebook-staging --env staging --local",
+    "deploy:check": "npm run build && node scripts/staging.mjs --dry-run",
+    "deploy:staging": "npm run build && node scripts/staging.mjs --confirm-staging",
+    "dev:node": "npm run build && node scripts/dev-node.mjs"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "wrangler": "^4.162.0"
+  },
+  "dependencies": {
+    "firebase": "^13.4.0",
+    "jose": "^6.2.19"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7"
+  }
+}

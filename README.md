@@ -1,0 +1,38 @@
+# ビリヤードノート（開発版）
+
+球配置とメモを記録するアプリです。ブラウザ内保存に加え、JSONバックアップと、Googleログインによる1名限定のWorkers＋D1同期を実装しています。
+
+**現在、Firebaseの実環境設定が未完了のため、公開開発版のクラウドAPIは503で拒否されます。ログインと実端末間同期は未検証です。納品・本番公開はまだできません。**
+
+- 開発URL: https://billiards-notebook-staging.a0102murakami.workers.dev/
+- 既存本番: GitHub Pagesのmainブランチ（今回変更しません）
+- 作業・保存先: feature/cloud-backup-staging-20261206
+- お客様向け操作: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)
+- 管理・復旧: [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md)
+- 納品前の確認表: [docs/DELIVERY-CHECKLIST.md](docs/DELIVERY-CHECKLIST.md)
+
+## 台の仕様
+
+9フィート台のプレー面2540×1270mm（2:1）を基準に、左から25/50/75%へヘッド/センター/フットスポットを配置。白いレールポイントは長辺各6・短辺各3で18個。長辺のサイドポケット位置には置きません。中心間隔317.5mm、クッション先端から目印中心まで93.6625mm、丸い目印は約12.2mm相当です。球と目印は共通のプレー面座標で拡縮します。
+規格: https://wpapool.com/wp-content/uploads/2024/01/RECOMMENDED-EQUIPMENT-SPECIFICATIONS.pdf
+
+## 開発・テスト
+
+Node.js 24でnpm ci、npm test、npm run deploy:check。通常はnpm run dev:nodeでhttp://localhost:8788に起動します。ローカル専用DBは.wrangler/notebook-local.sqliteです。実利用者のブラウザデータとは独立しています。
+workerdを利用できる環境ではnpm run db:localとnpm run devも使えます。Windowsのアプリ制御による起動拒否は解除しません。
+
+CIはテスト・dry-run・依存監査のみ。Pushによるデプロイは含めません。mainはGitHub Pagesを再公開するため、承認前にマージ・Pushしません。
+
+## 保存の保護
+
+旧localStorageキーbilliards-notebook-v1は変更せず、既存記録を残します。JSON取り込み・クラウド移行・復元は追加型です。同じIDで内容が違う場合は別IDにして両方を保存します。同期は初回手動、その後の新規保存はページ内で自動送信します。再読み込み後はログイン・同期を行います。
+
+上限は1000記録、JSONファイル32MiB、クラウド同期リクエスト1MiB。クラウド履歴の合計256MiBで追加保存を停止します。履歴の自動削除はしません。クラウドの記録を消すAPIもありません。「端末から削除」した記録も、クラウドに残っていれば次の同期で戻ります。
+
+Firebase認証のトークンはメモリだけに保持し、バックアップには含めません。Firebase公開設定のapiKeyはプロジェクト識別用の公開値で、管理者用の鍵ではありません。認可はWorker側の署名とUIDの検証で行います。実際の設定値はGitに含めません。
+
+## 維持費
+
+Firebase Sparkは支払い情報不要。課金アカウントを紐付けず、電話/SMS認証や有料機能を使いません。Workers Free＋D1 Freeの範囲内なら月額0円を想定します。無料枠の上限では処理を停止し、有料へ自動変更しません。CloudflareアカウントがFreeであることは納品前に管理画面で最終確認が必要です。
+
+公式資料: https://firebase.google.com/docs/projects/billing/firebase-pricing-plans 、https://developers.cloudflare.com/d1/platform/pricing/ 、https://developers.cloudflare.com/d1/reference/time-travel/

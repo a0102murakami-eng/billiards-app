@@ -1,0 +1,11 @@
+import './require-node24.mjs';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {publicAuthConfig} from '../server/auth.mjs';
+const config=JSON.parse(await readFile('.wrangler/firebase-config.json','utf8'));
+const user=JSON.parse(await readFile('.wrangler/allowed-user.json','utf8'));
+if(!user.uid || typeof user.uid!=='string' || user.uid.length>128 || typeof user.email!=='string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user.email))throw new Error('Valid single-user UID and email are required');
+const publicConfig=publicAuthConfig({FIREBASE_PUBLIC_CONFIG:JSON.stringify(config)});
+const secrets={FIREBASE_PUBLIC_CONFIG:JSON.stringify(publicConfig),ALLOWED_UID:user.uid,ALLOWED_EMAIL:user.email};
+await mkdir('.wrangler',{recursive:true});
+await writeFile('.wrangler/staging-secrets.json',JSON.stringify(secrets),{mode:0o600});
+console.log('Staging authentication settings prepared locally. Values were not displayed.');
