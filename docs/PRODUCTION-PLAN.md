@@ -2,7 +2,7 @@
 
 ## 現状
 
-GitHub mainは既存GitHub Pagesの公開元。作業はfeature/cloud-backup-staging-20261206だけに保存する。現在のwrangler.jsoncとWorkerはstagingだけを許可し、本番設定は無効である。本書は実行指示ではなく、本人の公開承認後に行う手順である。カード登録・有料契約・課金変更を前提としない。
+GitHub mainは既存GitHub Pagesの公開元。作業はfeature/record-deletion-staging-20261206だけに保存する。現在のwrangler.jsoncとWorkerはstagingだけを許可し、本番設定は無効である。本書は実行指示ではなく、本人の公開承認後に行う手順である。カード登録・有料契約・課金変更を前提としない。
 
 ## 公開前に本人と決めること
 

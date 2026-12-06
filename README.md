@@ -6,7 +6,7 @@
 
 - 開発URL: https://billiards-notebook-staging.a0102murakami.workers.dev/
 - 既存本番: GitHub Pagesのmainブランチ（今回変更しません）
-- 作業・保存先: feature/cloud-backup-staging-20261206
+- 作業・保存先: feature/record-deletion-staging-20261206
 - お客様向け操作: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)
 - 管理・復旧: [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md)
 - 本番移行準備: [docs/PRODUCTION-PLAN.md](docs/PRODUCTION-PLAN.md)
@@ -28,7 +28,7 @@ CIはテスト・dry-run・依存監査のみ。Pushによるデプロイは含�
 
 旧localStorageキーbilliards-notebook-v1は変更せず、既存記録を残します。JSON取り込み・クラウド移行・復元は追加型です。同じIDで内容が違う場合は別IDにして両方を保存します。ログイン後は自動同期します。保存後・通信復旧・画面復帰時と前景で約1分ごとに共有します。再読み込み後は再ログインします。
 
-上限は1000記録、JSONファイル32MiB、クラウド同期リクエスト1MiB。クラウド履歴の合計256MiBで追加保存を停止します。履歴の自動削除はしません。クラウドの記録を消すAPIもありません。誤削除と意図しない復活を防ぐため、保存記録の削除UIは設けません。台上の球は削除できます。
+上限は1000記録、JSONファイル32MiB、クラウド同期リクエスト1MiB。クラウド履歴の合計256MiBで追加保存を停止します。履歴の自動削除はしません。保存記録は題名を確認して削除でき、削除IDを同期して古い端末・バックアップからの意図しない復活を防ぎます。過去のDB履歴を物理削除する処理はありません。台上の球の削除とは別の操作です。
 
 Firebase認証のトークンはメモリだけに保持し、バックアップには含めません。Firebase公開設定のapiKeyはプロジェクト識別用の公開値で、管理者用の鍵ではありません。認可はWorker側の署名とUIDの検証で行います。実際の設定値はGitに含めません。
 
