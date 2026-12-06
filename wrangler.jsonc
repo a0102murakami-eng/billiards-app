@@ -1,30 +1,48 @@
 {
-    "name":  "billiards-notebook-local",
-    "main":  "server/worker.mjs",
-    "compatibility_date":  "2026-11-15",
-    "workers_dev":  false,
-    "preview_urls":  false,
-    "assets":  {
-                   "directory":  "./public",
-                   "binding":  "ASSETS",
-                   "run_worker_first":  true
-               },
-    "env":  {
-                "staging":  {
-                                "name":  "billiards-notebook-staging",
-                                "workers_dev":  true,
-                                "preview_urls":  false,
-                                "vars":  {
-                                             "APP_ENV":  "staging"
-                                         },
-                                "d1_databases":  [
-                                                     {
-                                                         "binding":  "DB",
-                                                         "database_name":  "billiards-notebook-staging",
-                                                         "database_id":  "bebba9fc-94e4-4b03-896c-d887970ab14c",
-                                                         "migrations_dir":  "migrations"
-                                                     }
-                                                 ]
-                            }
-            }
+  "name": "billiards-notebook-local",
+  "main": "server/worker.mjs",
+  "compatibility_date": "2026-11-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "env": {
+    "staging": {
+      "name": "billiards-notebook-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "staging"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "billiards-notebook-staging",
+          "database_id": "bebba9fc-94e4-4b03-896c-d887970ab14c",
+          "migrations_dir": "migrations"
+        }
+      ]
+    },
+    "production": {
+      "name": "billiards-notebook-production",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "production",
+        "PRODUCTION_RESOURCE_NAME": "billiards-notebook-production",
+        "CUSTOMER_ACCESS_ENABLED": "false"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "billiards-notebook-production",
+          "database_id": "dc0c9311-5891-4893-bcec-b81488047e7d",
+          "migrations_dir": "migrations-production"
+        }
+      ]
+    }
+  }
 }

@@ -1,3 +1,4 @@
+import {validateEnvironments} from './environments.mjs';
 import './require-node24.mjs';
 import {publicAuthConfig} from '../server/auth.mjs';
 import {dirname,join} from 'node:path';
@@ -7,7 +8,7 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const cli=join(dirname(require.resolve('wrangler/package.json')),'bin','wrangler.js');
 const config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
-if(config.env.staging.name!=='billiards-notebook-staging'||config.env.production)throw new Error('Unexpected deployment target');
+validateEnvironments(config);
 const dry=process.argv.includes('--dry-run');
 const locked=process.argv.includes('--bootstrap-locked');
 if(!dry){

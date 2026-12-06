@@ -92,3 +92,37 @@ test('reject unverified email, non-Google provider, future authentication and re
  }
  assert.equal((await call('/api/session',{}, {AUTH_VALID_AFTER:String(Math.floor(Date.now()/1000)+100)})).status,401);
 });
+
+
+const productionEnv={APP_ENV:'production',PRODUCTION_RESOURCE_NAME:'billiards-notebook-production',CUSTOMER_ACCESS_ENABLED:'false'};
+function productionDb(){const d=memoryD1();d.exec(readFileSync('migrations-production/0001_production.sql','utf8'));return d;}
+test('unconfigured production publishes only a locked page and never permits customer APIs',async()=>{
+ const d=productionDb();try{
+  const env={...productionEnv,DB:d};
+  const home=await handler.fetch(await request('/'),env);assert.equal(home.status,200);assert.match(await home.text(),/ご利用開始の設定中/);
+  const health=await handler.fetch(await request('/health'),env);assert.deepEqual(await health.json(),{status:'ok',app:'billiards-notebook-production',access:'locked'});
+  for(const path of ['/api/auth/config','/api/session','/api/data','/api/backups'])assert.equal((await handler.fetch(await request(path),env)).status,503);
+  assert.equal((await handler.fetch(await request('/api/data',put(0)),env)).status,503);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM snapshots').first()).n,0);
+ }finally{d.close();}
+});
+test('production refuses the staging database and staging Firebase project',async()=>{
+ const d=productionDb();try{
+  assert.equal((await call('/health',{},productionEnv)).status,503);
+  const env={...base,...productionEnv,CUSTOMER_ACCESS_ENABLED:'true',DB:d};
+  assert.equal((await handler.fetch(await request('/api/data'),env)).status,503);
+ }finally{d.close();}
+});
+test('separate production authentication accepts only its own project and stores in its own database',async()=>{
+ const d=productionDb();try{
+  const projectId='billiards-notebook-prod-a0102';
+  const env={...base,...productionEnv,CUSTOMER_ACCESS_ENABLED:'true',DB:d,FIREBASE_PUBLIC_CONFIG:JSON.stringify({projectId,apiKey:'test-key-not-a-real-key-12345',authDomain:projectId+'.firebaseapp.com',appId:'1:1234:web:abcdef'})};
+  assert.equal((await handler.fetch(await request('/api/session'),env)).status,401);
+  const auth=await new SignJWT({email:base.ALLOWED_EMAIL,email_verified:true,firebase:{sign_in_provider:'google.com'},auth_time:Math.floor(Date.now()/1000)}).setProtectedHeader({alg:'RS256',kid:'test'}).setSubject('one').setIssuer('https://securetoken.google.com/'+projectId).setAudience(projectId).setIssuedAt().setExpirationTime('1h').sign(privateKey);
+  await reset();await call('/api/data',put(0));
+  const before=await handler.fetch(await request('/api/data',{auth}),env);assert.deepEqual((await before.json()).records,[]);
+  assert.equal((await handler.fetch(await request('/api/data',{...put(0,[{...record,id:'prod-only'}]),auth}),env)).status,200);
+  assert.deepEqual((await(await call('/api/data')).json()).records,[record]);
+  assert.equal((await(await handler.fetch(await request('/api/data',{auth}),env)).json()).records[0].id,'prod-only');
+ }finally{d.close();}
+});

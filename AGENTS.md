@@ -2,7 +2,7 @@
 
 - Node.js 24でコード変更後にnpm test、Worker設定変更後にnpm run deploy:checkを実行する。
 - 既存の球操作、メモ、localStorageキーbilliards-notebook-v1と既存記録を維持する。
-- 対象はbilliards-notebook-stagingだけ。本番環境や他のWorkerを変更しない。データ削除は禁止。
+- 2026-12-07の明示承認により、対象はbilliards-notebook-stagingと新規専用billiards-notebook-production。本番は利用者未確定の間は閉鎖する。既存の他Worker・本番は変更せず、既存データ削除は禁止。
 - このリポジトリのmainはGitHub Pagesの本番公開元。mainへのPush・マージは本番公開とみなし、明示承認なしでは実行しない。作業はfeatureブランチへ保存する。
 - Secrets、CLI認証情報、実利用者のJSONデータは表示・コミットしない。.wrangler、.dev.vars、ログ、public生成物をGit対象に含めない。
 - FirebaseはSparkかつ課金未接続を維持。カード登録、Blaze、課金紐付け、Zero Trustの契約は行わない。

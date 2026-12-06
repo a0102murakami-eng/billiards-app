@@ -1,29 +1,31 @@
-# 本番公開・納品の実行準備（まだ公開しない）
+# 本番運用と利用開始手順（2026-12-07）
 
-## 現状
+## 承認と構築済み対象
 
-GitHub mainは既存GitHub Pagesの公開元。作業はfeature/record-deletion-staging-20261206だけに保存する。現在のwrangler.jsoncとWorkerはstagingだけを許可し、本番設定は無効である。本書は実行指示ではなく、本人の公開承認後に行う手順である。カード登録・有料契約・課金変更を前提としない。
+2026-12-07に本番構築・公開を明示承認済み。対象は新規billiards-notebook-productionのみ。既存GitHub Pages、yell-cloudflare-test、開発Workerの公開版は変更しない。mainへマージしない。
 
-## 公開前に本人と決めること
+本番Workerと本番専用D1、専用Firebase billiards-notebook-prod-a0102を作成済み。Googleプロバイダーと本番許可ドメインは設定済み。Firebase Spark、課金未接続を維持。データ移行はせず本番DBは空。
 
-- お客様のGoogleアカウント（確認済みメールと固定UID）
-- 新しい本番URLと管理するCloudflare/Firebaseアカウント
-- Workers FreeとFirebase Sparkの表示、課金未接続の確認
-- バックアップの暗号化保管先・保持期間・管理者・障害連絡先
-- 必要な実データと移行する件数（開発テスト記録は除外）
+## 現在の閉鎖ガード
 
-## 承認後の構築手順
+wrangler.jsoncのproductionはCUSTOMER_ACCESS_ENABLED=false。トップは設定中の案内だけを返し、データAPIとFirebase公開設定を503で閉じる。trueに変更しても、固定UID/メールと本番Firebase設定が揃わなければ閉じる。環境識別テーブルのないDBも拒否する。開発用Googleプロジェクトは本番に使用できない。
 
-1. 対象Worker名・新URL・空の本番専用D1・認証設定・対象コミットSHAを示し、本番公開の明示承認を記録する。既存本番には触らない方式を優先する。
-2. 承認対象の専用Workerと空の専用D1を作成する。stagingのDB IDや許可UIDを流用しない。本番用に環境ガードと/healthの環境識別を実装し、stagingへの影響がないことをテストする。現在のstaging専用ガードを単に外さない。
-3. 空DBへ構造だけを適用し、レコード0件を確認する。開発DBのdumpや履歴はコピーしない。検証記録A/Bや「あ」は開発側に保持する。
-4. お客様の初回Googleログインで確認した固定UID/確認済みメールを、本番専用Secretsへ登録する。サービスアカウント鍵不要。開発用Secretsと既存本番用Secretsは変更しない。新URLをFirebaseの許可ドメインへ登録する。必要な認証設定変更も承認範囲を確認する。
-5. 別originの新URLによりlocalStorageも開発環境から分離する。本番での初回ログイン直後は空であることを確認する。開発ブラウザのバックアップを無条件に取り込まない。
-6. Node24で全テスト・公開しないdry-run・依存監査を実施する。本番公開は手動実行だけにし、GitHub上の承認可能な仕組みまたは所有者による明示承認と一致SHAの検査を設ける。無料プランで環境承認が利用できない場合、GitHubの有料化で解決せず、所有者承認後の限定CLI実行を選ぶ。
-7. 承認済みSHAだけを公開し、URL/health 200、未認証・未許可利用者の拒否、本人ログイン、2端末での双方向共有、バックアップ追加復元を確認する。
-8. 旧記録を原本のまま退避し、本人と確認したデータだけを追加移行する。機種変更先で件数・配置・メモを確認するまで原本・旧端末は消さない。
-9. 確定URL・対象SHA・公開版・検証記録・操作ガイド・管理手順・バックアップ担当を引き渡し、受入を記録する。
+公開を繰り返す場合は、Node24でnpm test、npm run deploy:checkの後、承認範囲を確認してnpm run deploy:production:lockedを実行する。Pushはテスト/dry-runのみで公開しない。
 
-## 障害時
+## お客様確定後の開放（今は実行しない）
 
-既存本番を残したまま新環境を検証する。障害があってもDBやブラウザ保存を削除しない。まず端末バックアップを退避し、HTTP状態と版を確認する。コードの切り戻しも対象・影響・承認を確認する。D1全体の巻き戻しは新しい記録も戻すため、無断実行しない。
+1. 本人が使用するGoogleメールを確認する。管理者の検証用アドレスを代わりに登録しない。
+2. 本番Firebase Authenticationの該当ユーザーを確認する。未登録なら、管理者APIで本人メール・固定UIDをパスワードなしで事前登録し、Google本人認証でメール確認と同一UIDへのリンクを検証する。サービスアカウント秘密鍵は作らない。
+3. .wrangler/production-allowed-user.jsonへemail、uid、customerConfirmed:trueをローカル保存する。値はチャットやGitに出さない。本番Web設定は.wrangler/production-firebase-config.jsonに作成済み。
+4. node scripts/configure-production.mjsで本番専用Secretsファイルを作る。wrangler secret bulk .wrangler/production-secrets.json --env productionで本番だけへ登録する。開発/既存本番Secretsを変更しない。CLI出力を確認する際は秘密値や署名付きURLを表示しない。
+5. productionのCUSTOMER_ACCESS_ENABLEDだけをtrueにする。許可対象・本番専用設定・SHAを確認し、Node24で全テストと両環境のdry-runを行う。
+6. 承認対象が一致する場合だけnode scripts/production.mjs --confirm-production --customer-approvedで公開する。秘密ファイルを検証できない場合は公開しない。
+7. node scripts/verify-production.mjs --expect-restrictedで未認証/偽認証の拒否を確認し、本人の実Googleログイン、保存/読み込み、2端末同期、バックアップを確認する。実Googleの本人操作は代行しない。
+8. 本番データが空から始まることを確認し、開発のA/B等や「あ」を丸ごとコピーしない。移行は本人が選んだ元データを退避し、必要な記録だけを追加する。原本は消さない。
+9. 同じ本番URLと操作説明書、案内文、バックアップ担当/保管先/連絡先を引き渡し、タブレットの受入を行う。
+
+## バックアップと復旧
+
+管理者はnode scripts/backup-production.mjs --confirm-production-backupで本番D1を.wrangler/production-backupsへエクスポートできる。署名付きダウンロードURLを含む生のCLI出力は抑制する。バックアップをGitへ追加しない。暗号化された保管先へ移す運用を合意する。
+
+アプリの旧版追加復元は現在の記録を保持し、削除済みIDは通常の取り込みでは復活させない。誤削除救出は本人の対象確認と原本退避後、管理者が過去履歴から別IDとして個別に検証する。D1全体の巻き戻しは削除情報や新しい記録も戻すため、無断実行しない。

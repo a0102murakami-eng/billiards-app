@@ -7,9 +7,10 @@
     "build": "node scripts/build.mjs",
     "dev": "npm run build && wrangler dev --env staging --local --ip 127.0.0.1",
     "db:local": "wrangler d1 migrations apply billiards-notebook-staging --env staging --local",
-    "deploy:check": "npm run build && node scripts/staging.mjs --dry-run",
+    "deploy:check": "npm run build && node scripts/staging.mjs --dry-run && node scripts/production.mjs --dry-run",
     "deploy:staging": "npm run build && node scripts/staging.mjs --confirm-staging",
-    "dev:node": "npm run build && node scripts/dev-node.mjs"
+    "dev:node": "npm run build && node scripts/dev-node.mjs",
+    "deploy:production:locked": "npm run build && node scripts/production.mjs --confirm-production --bootstrap-locked"
   },
   "engines": {
     "node": ">=24 <25"

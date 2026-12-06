@@ -1,3 +1,4 @@
+import {productionProject} from '../scripts/environments.mjs';
 import Data from '../data.js';
 import {identity,publicAuthConfig} from './auth.mjs';
 const encoder=new TextEncoder();
@@ -17,13 +18,27 @@ export function createHandler(verify=identity){
  return {async fetch(request,env){
   try{
    const url=new URL(request.url);
-   if(env.APP_ENV!=='staging')return fail('environment-disabled',503);
+   const production=env.APP_ENV==='production';
+   if(env.APP_ENV!=='staging'&&!(production&&env.PRODUCTION_RESOURCE_NAME==='billiards-notebook-production'))return fail('environment-disabled',503);
+   if(production){
+    if(!env.DB)return fail('database-unconfigured',503);
+    const marker=await env.DB.prepare('SELECT environment FROM environment_info WHERE singleton=1').first();
+    if(marker?.environment!=='production')return fail('environment-mismatch',503);
+   }
+   let customerReady=!production;
+   if(production && env.CUSTOMER_ACCESS_ENABLED==='true' && env.ALLOWED_UID && env.ALLOWED_EMAIL){
+    try{customerReady=publicAuthConfig(env).projectId===productionProject;}catch{}
+   }
    if(url.pathname==='/health' && request.method==='GET'){
     if(!env.DB)return fail('database-unconfigured',503);
     await env.DB.prepare('SELECT 1 AS ok').first();
-    return json({status:'ok',app:'billiards-notebook-staging'});
+    return json({status:'ok',app:production?'billiards-notebook-production':'billiards-notebook-staging',...(production?{access:customerReady?'restricted':'locked'}:{})});
    }
-   if(url.pathname==='/api/auth/config' && request.method==='GET'){
+   if(production && !customerReady){
+    if((url.pathname==='/'||url.pathname==='/index.html')&&['GET','HEAD'].includes(request.method))return new Response(request.method==='HEAD'?null:'<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ビリヤードノート</title><main><h1>ビリヤードノート</h1><p>ご利用開始の設定中です。</p><p>お客様のGoogleアカウントの登録が完了すると、このURLからご利用いただけます。</p><p>第三者からの記録の閲覧・保存は受け付けていません。</p></main></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
+    return fail(url.pathname.startsWith('/api/')?'customer-not-configured':'not-found',url.pathname.startsWith('/api/')?503:404);
+   }
+   if(url.pathname==='/api/auth/config'  && request.method==='GET'){
     try{return json(publicAuthConfig(env));}catch{return fail('auth-unconfigured',503);}
    }
    if(!url.pathname.startsWith('/api/')){

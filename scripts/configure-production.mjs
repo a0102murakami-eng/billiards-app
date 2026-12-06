@@ -1,0 +1,11 @@
+import './require-node24.mjs';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {publicAuthConfig} from '../server/auth.mjs';
+import {productionProject,validateEnvironments} from './environments.mjs';
+const config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));validateEnvironments(config);
+const publicConfig=JSON.parse(readFileSync('.wrangler/production-firebase-config.json','utf8'));
+if(publicAuthConfig({FIREBASE_PUBLIC_CONFIG:JSON.stringify(publicConfig)}).projectId!==productionProject)throw Error('Wrong Firebase project');
+const user=JSON.parse(readFileSync('.wrangler/production-allowed-user.json','utf8'));
+if(!user.customerConfirmed||typeof user.uid!=='string'||!user.uid||user.uid.length>128||typeof user.email!=='string'||!/^\S+@\S+\.\S+$/.test(user.email))throw Error('A confirmed customer identity is required');
+writeFileSync('.wrangler/production-secrets.json',JSON.stringify({FIREBASE_PUBLIC_CONFIG:JSON.stringify(publicConfig),ALLOWED_UID:user.uid,ALLOWED_EMAIL:user.email}));
+console.log('Dedicated production authentication file prepared; values were not displayed. Register only to production after identity confirmation.');

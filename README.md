@@ -2,11 +2,13 @@
 
 球配置とメモを記録するアプリです。ブラウザ内保存に加え、JSONバックアップと、Googleログインによる1名限定のWorkers＋D1同期を実装しています。
 
-**開発環境のFirebase Googleログインと実D1同期は確認済みです。実機での最終受入・お客様アカウントの確定・Cloudflare Free契約状態の確認が残ります。本番公開はしていません。**
+**本番専用Worker・D1・Firebaseを構築済みです。お客様のGoogleアカウント未確定のため、本番は設定中の案内のみを表示し、データAPIを閉じています。**
 
+- 本番URL（利用者設定待ち）: https://billiards-notebook-production.a0102murakami.workers.dev/
+- 本番の状況: [docs/HANDOVER.md](docs/HANDOVER.md)
 - 開発URL: https://billiards-notebook-staging.a0102murakami.workers.dev/
 - 既存本番: GitHub Pagesのmainブランチ（今回変更しません）
-- 作業・保存先: feature/record-deletion-staging-20261206
+- 作業・保存先: feature/production-isolation-20261207
 - お客様向け操作: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)
 - 管理・復旧: [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md)
 - 本番移行準備: [docs/PRODUCTION-PLAN.md](docs/PRODUCTION-PLAN.md)
@@ -34,6 +36,6 @@ Firebase認証のトークンはメモリだけに保持し、バックアップ
 
 ## 維持費
 
-Firebase Sparkは支払い情報不要。課金アカウントを紐付けず、電話/SMS認証や有料機能を使いません。Workers Free＋D1 Freeの範囲内なら月額0円を想定します。無料枠の上限では処理を停止し、有料へ自動変更しません。CloudflareアカウントがFreeであることは納品前に管理画面で最終確認が必要です。
+Firebase Sparkは支払い情報不要。課金アカウントを紐付けず、電話/SMS認証や有料機能を使いません。Workers Free＋D1 Freeの範囲内なら月額0円を想定します。無料枠の上限では処理を停止し、有料へ自動変更しません。Cloudflare Workers Free・支払い方法未登録は2026-12-07の所有者確認済みです。本番FirebaseもSpark表示・課金未接続を確認しました。
 
 公式資料: https://firebase.google.com/docs/projects/billing/firebase-pricing-plans 、https://developers.cloudflare.com/d1/platform/pricing/ 、https://developers.cloudflare.com/d1/reference/time-travel/
